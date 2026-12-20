@@ -1,0 +1,1264 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EITSS - Smart Inventory Monitoring</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/devices.css">
+  <link rel="stylesheet" href="/css/events.css">
+  <link rel="stylesheet" href="/css/account.css">
+</head>
+
+<body>
+
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     TOP NAVBAR  (48 px, gradient blue â†’ lime)
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <header class="navbar">
+    <div class="navbar-left">
+      <!-- Logo badge -->
+      <div class="brand-logo">
+        <div class="brand-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4l3 3" />
+          </svg>
+        </div>
+        <span class="brand-name">EITSS</span>
+      </div>
+      <!-- Page title (center of navbar) -->
+      <span class="navbar-center-title">Engineering IT Solution Service</span>
+    </div>
+    <div class="navbar-right">
+      <!-- SSE live indicator -->
+      <span id="sse-status" class="sse-pill sse-connecting" title="Stream status">
+        <span class="sse-dot"></span>
+        <span id="sse-status-text">Connecting</span>
+      </span>
+      <!-- Login link (only while logged out; hidden by CSS once authenticated) -->
+      <button type="button" class="nav-login-btn" id="btn-nav-login">Login</button>
+      <!-- Profile dropdown -->
+      <div class="profile-wrap" id="profile-dropdown">
+        <button class="profile-btn" id="profile-btn" type="button">
+          <span class="profile-avatar" id="profile-avatar-wrap">
+            <img id="nav-avatar" class="nav-av-img" src="" alt="" style="display:none">
+            <span id="nav-avatar-fallback" class="nav-av-svg">
+              <svg viewBox="0 0 26 26" width="26" height="26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <circle cx="13" cy="13" r="13" fill="#b7cb79" />
+                <path d="M5 24 C5.5 19.5 9 17.5 13 17.5 C17 17.5 20.5 19.5 21 24 Z" fill="#3a845c" />
+                <polygon points="10.5,17.5 13,20.5 15.5,17.5" fill="#e5e7eb" />
+                <rect x="11.3" y="14.5" width="3.4" height="3.6" rx="1" fill="#b8885c" />
+                <ellipse cx="13" cy="10.5" rx="4.4" ry="5" fill="#b8885c" />
+                <path
+                  d="M8.5 10.2 C8.2 6 10.5 4.2 13.4 4.2 C16.6 4.2 18.2 6.6 17.5 10.5 C16.8 11.8 16 12 15.8 10.3 C15.8 8.3 14.3 7.3 12 7.4 C10.1 7.5 9.1 8.6 8.5 10.2 Z"
+                  fill="#2d3136" />
+              </svg>
+            </span>
+          </span>
+          <span id="nav-username" class="profile-name">Asisten1</span>
+          <span class="profile-caret">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </span>
+        </button>
+        <div class="dropdown-panel" id="dropdown-menu">
+          <div class="dd-sub-wrap" id="dd-ui-settings-wrap">
+            <button type="button" class="dd-item dd-has-sub" id="dd-ui-settings">
+              <span class="dd-left">
+                <svg class="dd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linecap="round">
+                  <line x1="4" y1="6" x2="20" y2="6" />
+                  <circle cx="9" cy="6" r="2" fill="#fff" />
+                  <line x1="4" y1="12" x2="20" y2="12" />
+                  <circle cx="15" cy="12" r="2" fill="#fff" />
+                  <line x1="4" y1="18" x2="20" y2="18" />
+                  <circle cx="11" cy="18" r="2" fill="#fff" />
+                </svg>
+                <span>UI Settings</span>
+              </span>
+              <svg class="dd-chevron-r" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+            <div class="dd-submenu" id="ui-settings-submenu">
+              <label class="dd-sub-opt">
+                <input type="checkbox" id="ui-opt-metrics" checked> Show Device Metrics
+              </label>
+              <label class="dd-sub-opt">
+                <input type="checkbox" id="ui-opt-compact"> Compact Header
+              </label>
+              <div class="dd-sub-row">
+                <span>Refresh (s)</span>
+                <select id="ui-opt-refresh" class="tb-select">
+                  <option value="10">10s</option>
+                  <option value="30" selected>30s</option>
+                  <option value="60">60s</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="dd-item" id="dd-toggle-dark">
+            <svg class="dd-ico" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <span>Toggle Dark Mode</span>
+          </button>
+          <button type="button" class="dd-item" id="dd-personal-notes">
+            <svg class="dd-ico" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h9l7-7V5c0-1.1-.9-2-2-2zm-5 16v-4c0-.55.45-1 1-1h4l-5 5z" />
+            </svg>
+            <span>Personal Notes</span>
+          </button>
+          <a href="#account" class="dd-item" id="dd-my-account">
+            <svg class="dd-ico" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
+            </svg>
+            <span>My Account</span>
+          </a>
+          <div class="dd-divider"></div>
+          <button type="button" class="dd-item" id="btn-logout">
+            <svg class="dd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Logout</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     LOGIN VIEW  (state belum login / #login - shown by app.js
+     while body lacks .is-authenticated; shell below stays hidden)
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <section id="login-view">
+    <div class="login-center">
+      <form class="login-card" id="form-login" autocomplete="on">
+        <h2 class="login-title">Account Login</h2>
+        <div id="login-feedback" class="login-feedback" role="alert"></div>
+        <div class="login-field">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" name="username" class="login-input" placeholder="Asisten1"
+            autocomplete="username" required>
+        </div>
+        <div class="login-field">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" name="password" class="login-input" placeholder="Password"
+            autocomplete="current-password" required>
+        </div>
+        <div class="login-options">
+          <label class="login-remember" for="login-remember">
+            <input type="checkbox" id="login-remember"> Remember me
+          </label>
+          <a href="#" class="login-forgot" id="link-forgot-password">Forgot password?</a>
+        </div>
+        <div class="login-actions">
+          <button type="submit" class="login-btn" id="btn-login-submit">Login</button>
+        </div>
+      </form>
+    </div>
+    <footer class="login-footer">EITSS &mdash; Engineering IT Solution Service</footer>
+  </section>
+
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     APP SHELL  =  SIDEBAR  +  CONTENT
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <div class="app-shell" id="app-shell">
+
+    <!-- â”€â”€ LEFT SIDEBAR RAIL (54 px, solid lime) â”€â”€ -->
+    <aside class="sidebar">
+      <a href="#devices" class="nav-icon active" data-page="devices" title="My Devices">
+        <!-- monitor icon -->
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <line x1="8" y1="21" x2="16" y2="21" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+        </svg>
+      </a>
+      <a href="#account" class="nav-icon" data-page="account" title="My Account">
+        <!-- user + gear composite -->
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+          <circle cx="19" cy="19" r="3" />
+          <line x1="19" y1="16" x2="19" y2="16.01" />
+        </svg>
+      </a>
+      <a href="#events" class="nav-icon" data-page="events" title="My Events">
+        <!-- calendar / log icon -->
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      </a>
+    </aside>
+
+    <!-- â”€â”€ MAIN CONTENT â”€â”€ -->
+    <main class="main-content" id="main-content">
+
+      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+         PAGE 1 Â· MY DEVICES
+    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <section id="page-devices" class="page-section active">
+
+        <!-- Main My Devices list/grid view -->
+        <div id="devices-main-view">
+          <!-- Title row + view-mode buttons -->
+          <div class="devices-title-row">
+            <h1 class="page-heading">My Devices</h1>
+            <div class="view-switcher">
+              <button type="button" class="vsw-btn" data-view="compact" title="Compact List">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                  <line x1="3" y1="14" x2="21" y2="14" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              </button>
+              <button type="button" class="vsw-btn" data-view="list" title="List View">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="8" y1="6" x2="21" y2="6" />
+                  <line x1="8" y1="12" x2="21" y2="12" />
+                  <line x1="8" y1="18" x2="21" y2="18" />
+                  <circle cx="4" cy="6" r="1" fill="currentColor" />
+                  <circle cx="4" cy="12" r="1" fill="currentColor" />
+                  <circle cx="4" cy="18" r="1" fill="currentColor" />
+                </svg>
+              </button>
+              <button type="button" class="vsw-btn active" data-view="grid" title="Grid Card View">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                </svg>
+              </button>
+              <button type="button" class="vsw-btn" data-view="detailed" title="Detailed View">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="7" height="11" />
+                  <rect x="14" y="3" width="7" height="11" />
+                  <line x1="3" y1="17" x2="21" y2="17" />
+                  <line x1="3" y1="21" x2="21" y2="21" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Toolbar (grey bg) -->
+          <div class="toolbar-bar">
+            <div class="tb-left">
+              <button type="button" class="tb-btn tb-clear" id="btn-filter-clear" title="Reset Filter">&#10005;</button>
+              <button type="button" class="tb-btn tb-connect" id="btn-connect-all">Connect All</button>
+              <button type="button" class="tb-btn tb-disconnect" id="btn-disconnect-all">Disconnect All</button>
+              <label class="tb-auto-wrap">
+                <input type="checkbox" id="cb-auto" checked class="tb-auto-cb"> Auto
+              </label>
+              <button type="button" class="tb-btn tb-plain" id="btn-scroll-top">Scroll To Top</button>
+              <button type="button" class="tb-btn tb-settings" id="btn-open-settings">Settings</button>
+              <button type="button" class="tb-btn tb-plain" id="btn-mesh-sync" hidden title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
+              <input type="text" id="device-filter" class="tb-filter" placeholder="Filter">
+            </div>
+            <div class="tb-right">
+              <label class="tb-label">Size
+                <select id="device-size" class="tb-select">
+                  <option value="small">Small</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="large">Large</option>
+                </select>
+              </label>
+              <label class="tb-label">Sort
+                <select id="device-sort" class="tb-select">
+                  <option value="group" selected>Group</option>
+                  <option value="name">Name</option>
+                  <option value="status">Status</option>
+                  <option value="os">OS</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- Device groups + cards container -->
+          <div id="devices-container" class="devices-container size-medium view-grid">
+            <div class="ph-loading">Memuat daftar perangkat...</div>
+          </div>
+        </div>
+
+
+        <!-- DEVICE DETAIL VIEW — 7 sub-tabs full page (EITSS/MeshCentral) -->
+        <div id="device-detail-view" class="device-detail-view" style="display:none">
+
+          <!-- Sub-tab bar: General | Desktop | Terminal | Files | Events | Details | Plugins -->
+          <nav class="dd-tabbar" id="dd-tabbar">
+            <button type="button" class="dd-tab active" data-ddtab="general">General</button>
+            <button type="button" class="dd-tab" data-ddtab="desktop">Desktop</button>
+            <button type="button" class="dd-tab" data-ddtab="terminal">Terminal</button>
+            <button type="button" class="dd-tab" data-ddtab="files">Files</button>
+            <button type="button" class="dd-tab" data-ddtab="events">Events</button>
+            <button type="button" class="dd-tab" data-ddtab="details">Details</button>
+            <button type="button" class="dd-tab" data-ddtab="plugins">Plugins</button>
+          </nav>
+
+          <!-- ══ GENERAL ══ -->
+          <div id="dd-panel-general" class="dd-panel active">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn" id="btn-dd-back">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-general">General</h2>
+            </div>
+            <div class="dd-general-layout">
+              <div class="dd-general-left">
+                <table class="dd-info-table">
+                  <tr><th>Group</th><td><a href="#" class="dd-link" id="dd-g-group">-</a></td></tr>
+                  <tr><th>Hostname</th><td id="dd-g-hostname">-</td></tr>
+                  <tr><th>Description</th><td class="dd-muted" id="dd-g-desc">None</td></tr>
+                  <tr><th>Mesh Agent</th><td id="dd-g-agent">-</td></tr>
+                  <tr><th>Operating System</th><td id="dd-g-os">-</td></tr>
+                  <tr><th>Windows Security</th><td><span class="dd-ok">AV</span> - <span class="dd-ok">OK</span>, <span class="dd-ok">Update</span> - <span class="dd-ok">OK</span>, <span class="dd-ok">Firewall</span> - <span class="dd-ok">OK</span></td></tr>
+                  <tr><th>Windows Defender</th><td>RealTimeProtection - <span class="dd-off">Off</span>, TamperProtection - <span class="dd-off">Off</span></td></tr>
+                  <tr><th>Antivirus</th><td>Windows Defender - <span class="dd-disabled">Disabled</span></td></tr>
+                  <tr><th>User Consent</th><td class="dd-muted">None</td></tr>
+                  <tr><th>Notifications</th><td class="dd-muted">None &#9998;</td></tr>
+                  <tr><th>Tags</th><td class="dd-muted">None</td></tr>
+                </table>
+                <div class="dd-action-row">
+                  <button type="button" class="dd-act-btn">Actions</button>
+                  <button type="button" class="dd-act-btn">Notes</button>
+                  <button type="button" class="dd-act-btn">Log Event</button>
+                  <button type="button" class="dd-act-btn">Run</button>
+                  <button type="button" class="dd-act-btn">Message</button>
+                  <button type="button" class="dd-act-btn">Chat</button>
+                </div>
+                <div class="dd-power-table-wrap">
+                  <table class="dd-power-table">
+                    <thead>
+                      <tr>
+                        <th>DAY</th>
+                        <th>7 DAY POWER STATE
+                          <button type="button" class="dd-dl-btn" title="Download">
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                          </button>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody id="dd-power-state-body"></tbody>
+                  </table>
+                </div>
+                <div class="dd-bottom-links">
+                  <a href="#" class="dd-link">Interfaces</a>
+                  <a href="#" class="dd-link">MeshCmd</a>
+                  <a href="#" class="dd-link">RDP</a>
+                  <a href="#" class="dd-link">Web-VNC</a>
+                  <a href="#" class="dd-link">Web-RDP</a>
+                </div>
+                <div class="dd-section-label">User Authorizations</div>
+                <div class="dd-user-auth">No users with special device permissions.</div>
+              </div>
+              <div class="dd-general-right">
+                <div class="dd-device-art">
+                  <svg viewBox="0 0 200 160" width="180" height="144" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="10" y="8" width="180" height="115" rx="5" fill="#c8d0d8" stroke="#8c9db5" stroke-width="2.5"/>
+                    <rect x="22" y="20" width="156" height="91" fill="#1565c0"/>
+                    <rect x="30" y="28" width="140" height="75" fill="#1976d2"/>
+                    <ellipse cx="100" cy="66" rx="28" ry="28" fill="#2196f3"/>
+                    <ellipse cx="100" cy="66" rx="16" ry="16" fill="#42a5f5"/>
+                    <ellipse cx="100" cy="66" rx="6" ry="6" fill="#90caf9"/>
+                    <rect x="70" y="123" width="60" height="10" fill="#a0aab4"/>
+                    <rect x="40" y="133" width="120" height="12" rx="3" fill="#8c9db5"/>
+                  </svg>
+                  <div class="dd-agent-status" id="dd-agent-status">Agent connected</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ══ DESKTOP ══ -->
+          <div id="dd-panel-desktop" class="dd-panel">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn dd-back-secondary">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-desktop">Desktop</h2>
+              <button type="button" class="dd-fullscreen-btn" id="dd-btn-fullscreen" title="Full screen">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              </button>
+            </div>
+            <div class="dd-desktop-toolbar">
+              <div class="dd-dtb-left">
+                <div class="dd-dropdown-grp">
+                  <button type="button" class="dd-connect-btn" id="dd-btn-connect-screen">Connect</button>
+                  <button type="button" class="dd-connect-caret">&#9662;</button>
+                </div>
+                <div class="dd-dropdown-grp">
+                  <button type="button" class="dd-connect-btn" id="dd-btn-rdp">RDP Connect</button>
+                  <button type="button" class="dd-connect-caret">&#9662;</button>
+                </div>
+                <span class="dd-conn-status" id="dd-screen-conn-status">Disconnected</span>
+              </div>
+              <div class="dd-dtb-right">
+                <button type="button" class="dd-act2-btn" id="dd-btn-share-cam">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="7 9 10 12 7 15"/></svg> Kamera
+                </button>
+                <button type="button" class="dd-act2-btn">Actions</button>
+                <button type="button" class="dd-act2-btn">Settings</button>
+                <button type="button" class="dd-icon-btn" title="Refresh">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+                <button type="button" class="dd-icon-btn" title="Fit">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="dd-screen-area" id="dd-screen-area">
+              <div class="dd-screen-waiting-overlay" id="dd-screen-overlay">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span id="dd-screen-hint">Klik <strong>Connect</strong> untuk memulai screen view live</span>
+              </div>
+              <img id="dd-screen-img" class="dd-screen-img" src="" alt="Live screen" style="display:none">
+            </div>
+            <div class="dd-screen-tools-bar">
+              <div></div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <button type="button" class="dd-tools-btn" id="dd-btn-tools">Tools</button>
+                <button type="button" class="dd-icon-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                </button>
+                <button type="button" class="dd-icon-btn">&#9654;</button>
+                <button type="button" class="dd-icon-btn">&#9646;&#9646;</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ══ TERMINAL ══ -->
+          <div id="dd-panel-terminal" class="dd-panel">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn dd-back-secondary">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-terminal">Terminal</h2>
+              <button type="button" class="dd-fullscreen-btn" title="Full screen">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              </button>
+            </div>
+            <div class="dd-terminal-toolbar">
+              <div class="dd-dtb-left">
+                <div class="dd-dropdown-grp">
+                  <button type="button" class="dd-connect-btn">Connect</button>
+                  <button type="button" class="dd-connect-caret">&#9662;</button>
+                </div>
+                <span class="dd-conn-status">Disconnected</span>
+              </div>
+              <div class="dd-dtb-right"><button type="button" class="dd-act2-btn">Actions</button></div>
+            </div>
+            <div class="dd-terminal-area" id="dd-terminal-area">
+              <div class="dd-terminal-output" id="dd-terminal-output"></div>
+              <div class="dd-terminal-cursor-line">
+                <span class="dd-terminal-prompt">        <!-- Group Detail sub-view (General & Summary) -->gt;</span>
+                <input type="text" class="dd-terminal-input" id="dd-terminal-input" placeholder="Ketik perintah..." autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="dd-terminal-ctrlbar">
+              <div style="display:flex;gap:4px">
+                <button type="button" class="dd-ctrl-btn">Ctl-C</button>
+                <button type="button" class="dd-ctrl-btn">Ctl-X</button>
+                <button type="button" class="dd-ctrl-btn">ESC</button>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <select class="tb-select" style="font-size:12px"><option>Ctrl-A (1)</option></select>
+                <button type="button" class="dd-act2-btn" id="dd-terminal-send">Send</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ══ FILES ══ -->
+          <div id="dd-panel-files" class="dd-panel">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn dd-back-secondary">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-files">Files</h2>
+            </div>
+            <div class="dd-files-toolbar">
+              <div class="dd-dtb-left">
+                <div class="dd-dropdown-grp">
+                  <button type="button" class="dd-connect-btn">Connect</button>
+                  <button type="button" class="dd-connect-caret">&#9662;</button>
+                </div>
+                <span class="dd-conn-status">Disconnected</span>
+              </div>
+              <div class="dd-dtb-right"><button type="button" class="dd-act2-btn">Actions</button></div>
+            </div>
+            <div class="dd-filemanager-bar">
+              <button type="button" class="dd-fm-btn">Up</button>
+              <button type="button" class="dd-fm-btn">Select All</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Rename</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Delete</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Edit</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">New Folder</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">New File</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Upload</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Download</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Cut</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Copy</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Paste</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Zip</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Unzip</button>
+              <button type="button" class="dd-fm-btn">Refresh</button>
+              <button type="button" class="dd-fm-btn">Find</button>
+              <button type="button" class="dd-fm-btn">GoTo</button>
+              <button type="button" class="dd-fm-btn dd-fm-blue">Open</button>
+              <span style="margin-left:auto;display:flex;gap:6px">
+                <select class="tb-select" style="font-size:12px"><option>Human Readable</option></select>
+                <select class="tb-select" style="font-size:12px"><option>Sort by name</option></select>
+              </span>
+            </div>
+            <div class="dd-file-area" id="dd-file-area">
+              <div class="dd-file-placeholder">Koneksi diperlukan untuk melihat daftar file.</div>
+            </div>
+          </div>
+
+          <!-- ══ EVENTS ══ -->
+          <div id="dd-panel-events" class="dd-panel">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn dd-back-secondary">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-events">Events</h2>
+            </div>
+            <div class="dd-events-toolbar">
+              <label class="tb-label">Filter:
+                <select id="dd-events-type" class="tb-select">
+                  <option value="all" selected>All logs</option>
+                  <option value="powered_on">Powered On</option>
+                  <option value="offline">Powered Off</option>
+                  <option value="anomaly">Anomalies</option>
+                  <option value="recovery">Recovery</option>
+                </select>
+              </label>
+              <label class="tb-label">Show:
+                <select id="dd-events-limit" class="tb-select">
+                  <option value="50" selected>Last 50</option>
+                  <option value="100">Last 100</option>
+                  <option value="500">Last 500</option>
+                </select>
+              </label>
+              <button type="button" class="ev-dl-btn" id="dd-events-dl" title="Export CSV">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
+            </div>
+            <div id="dd-events-list" class="ev-list"></div>
+          </div>
+
+          <!-- ══ DETAILS ══ -->
+          <div id="dd-panel-details" class="dd-panel">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn dd-back-secondary">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-details">Details</h2>
+              <div style="display:flex;gap:6px;margin-left:auto">
+                <button type="button" class="dd-icon-btn" id="dd-details-refresh" title="Refresh">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+                <button type="button" class="dd-icon-btn" id="dd-details-expand" title="Expand all">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="dd-details-body" class="dd-details-body"></div>
+            <div class="dd-details-chart-section">
+              <div class="dd-section-label" style="margin-bottom:8px">Telemetri Real-Time (20 Sampel Terakhir)</div>
+              <div class="chart-wrap"><canvas id="dd-telemetry-chart" width="700" height="200"></canvas></div>
+            </div>
+          </div>
+
+          <!-- ══ PLUGINS ══ -->
+          <div id="dd-panel-plugins" class="dd-panel">
+            <div class="dd-header-row">
+              <button type="button" class="dd-back-btn dd-back-secondary">&#9664;</button>
+              <h2 class="dd-title" id="dd-title-plugins">Plugins</h2>
+            </div>
+            <div class="dd-plugin-subnav">
+              <button type="button" class="dd-plug-tab active" data-plugtab="eitss">EITSS Only</button>
+              <span class="dd-plug-sep">|</span>
+              <button type="button" class="dd-plug-tab" data-plugtab="hwlog">Hardware Log</button>
+              <span class="dd-plug-sep">|</span>
+              <button type="button" class="dd-plug-tab" data-plugtab="softdeploy">SoftDeploy</button>
+              <span class="dd-plug-sep">|</span>
+              <button type="button" class="dd-plug-tab" data-plugtab="specgrab">SpecGrab</button>
+              <span class="dd-plug-sep">|</span>
+              <button type="button" class="dd-plug-tab" data-plugtab="softgrab">SoftGrab</button>
+            </div>
+            <div id="dd-plug-eitss" class="dd-plug-panel active">
+              <div class="dd-plug-section-title" id="dd-eitss-section-title">EITSS Only - LAB-404</div>
+              <span class="dd-eitss-badge" id="dd-eitss-badge">status belum dicek</span>
+              <p class="dd-eitss-desc">Saat <strong>Lock ON</strong>, komputer ini hanya bisa mengakses LAN lokal + portal EITSS (internet diblokir).<br>Saat <strong>Lock OFF</strong>, pembatasan dihapus dan jaringan kembali normal.</p>
+              <div class="dd-eitss-btns">
+                <button type="button" class="dd-eitss-lock-on" id="dd-eitss-lock-on">Lock ON (EITSS only)</button>
+                <button type="button" class="dd-eitss-lock-off" id="dd-eitss-lock-off">Lock OFF (normal)</button>
+                <button type="button" class="dd-act2-btn" id="dd-eitss-cek">Cek Status</button>
+              </div>
+              <p class="dd-muted" style="font-size:12px;margin-top:6px">Klik "Cek Status" untuk melihat kondisi pembatasan saat ini.</p>
+              <div class="dd-eitss-subtabs">
+                <button type="button" class="dd-eitss-stab active" data-estab="log">Log Kejadian</button>
+                <button type="button" class="dd-eitss-stab" data-estab="spec">Spesifikasi PC</button>
+              </div>
+              <div id="dd-eitss-log-panel" class="dd-eitss-panel active">
+                <div class="dd-eitss-log-meta" id="dd-eitss-log-meta">0 kejadian ditampilkan &bull; auto-refresh tiap 5 detik &bull; update terakhir --:--:--</div>
+                <table class="dd-eitss-log-table">
+                  <thead><tr><th>WAKTU</th><th>DEVICE</th><th>KEJADIAN</th></tr></thead>
+                  <tbody id="dd-eitss-log-body"><tr><td colspan="3" class="dd-muted">Belum ada log tercatat.</td></tr></tbody>
+                </table>
+              </div>
+              <div id="dd-eitss-spec-panel" class="dd-eitss-panel">
+                <div class="dd-muted" style="padding:12px">Spesifikasi lengkap akan tampil setelah koneksi agent aktif.</div>
+              </div>
+            </div>
+            <div id="dd-plug-softdeploy" class="dd-plug-panel">
+              <div class="dd-plug-section-title">SoftDeploy &#8212; Install Aplikasi Silent</div>
+              <p class="dd-muted" style="margin-bottom:12px">Install aplikasi ke komputer ini secara diam-diam tanpa mengganggu pengguna. Instalasi jalan sebagai SYSTEM, tanpa jendela/popup.</p>
+              <div class="dd-plug-section-title" style="font-size:14px">1. Pilih Installer</div>
+              <div class="dd-deploy-pick-area">
+                <input type="file" id="dd-deploy-file" accept=".exe,.msi,.zip" hidden>
+                <button type="button" class="dd-act2-btn" onclick="document.getElementById('dd-deploy-file').click()">Browse Installer&#8230;</button>
+                <span class="dd-muted" id="dd-deploy-filename" style="margin-left:8px">Belum ada file dipilih.</span>
+              </div>
+              <div class="dd-plug-section-title" style="font-size:14px;margin-top:14px">2. Opsi Deploy</div>
+              <div class="set-row" style="max-width:420px">
+                <label for="dd-deploy-args">Silent flags</label>
+                <input type="text" id="dd-deploy-args" class="set-input" style="width:200px" placeholder="/S /quiet">
+              </div>
+              <div style="margin-top:10px">
+                <button type="button" class="dd-eitss-lock-on" id="dd-deploy-run">&#9654; Deploy ke Perangkat Ini</button>
+              </div>
+              <div id="dd-deploy-feedback" class="set-feedback" style="margin-top:8px"></div>
+            </div>
+            <div id="dd-plug-hwlog" class="dd-plug-panel"><div class="dd-plug-section-title">Hardware Log</div><div class="dd-muted" style="padding:12px">Log hardware event akan tampil di sini.</div></div>
+            <div id="dd-plug-specgrab" class="dd-plug-panel"><div class="dd-plug-section-title">SpecGrab</div><div class="dd-muted" style="padding:12px">Tangkap spesifikasi perangkat lengkap ke file.</div></div>
+            <div id="dd-plug-softgrab" class="dd-plug-panel"><div class="dd-plug-section-title">SoftGrab</div><div class="dd-muted" style="padding:12px">Daftar software terinstal akan tampil di sini.</div></div>
+          </div>
+
+        </div><!-- /#device-detail-view -->
+
+        <!-- Group Detail sub-view (General & Summary) -->
+        <div id="group-detail-view" class="group-detail-view" style="display:none">
+          <div class="gd-tabs">
+            <button type="button" class="gd-tab active" data-gdtab="general">General</button>
+            <button type="button" class="gd-tab" data-gdtab="summary">Summary</button>
+          </div>
+
+          <!-- Tab 1: General -->
+          <div id="gd-panel-general" class="gd-panel active">
+            <div class="gd-header-row">
+              <button type="button" class="gd-back-btn" id="btn-gd-back-general"
+                title="Kembali ke My Devices">&#9664;</button>
+              <h2 class="gd-title" id="gd-general-title">General - LAB-404</h2>
+            </div>
+
+            <div class="gd-meta-wrap">
+              <div class="gd-meta-left">
+                <table class="gd-meta-table">
+                  <tr>
+                    <th>Description</th>
+                    <td class="gd-muted-italic">None</td>
+                  </tr>
+                  <tr>
+                    <th>Type</th>
+                    <td>Managed using a software agent</td>
+                  </tr>
+                  <tr>
+                    <th>Creator</th>
+                    <td>admin</td>
+                  </tr>
+                  <tr>
+                    <th>Creation Time</th>
+                    <td id="gd-created-time">7/20/2026, 4:22:31 PM</td>
+                  </tr>
+                  <tr>
+                    <th>Features</th>
+                    <td class="gd-muted-italic">None</td>
+                  </tr>
+                  <tr>
+                    <th>User Consent</th>
+                    <td class="gd-muted-italic">None</td>
+                  </tr>
+                  <tr>
+                    <th>Notifications</th>
+                    <td class="gd-muted-italic">None &#9998;</td>
+                  </tr>
+                  <tr>
+                    <th>Intel&reg; AMT</th>
+                    <td>No Policy</td>
+                  </tr>
+                </table>
+                <div class="gd-actions">
+                  <button type="button" class="tb-btn tb-settings" id="btn-gd-add-agent">+ Add Agent</button>
+                  <button type="button" class="tb-btn tb-settings" id="btn-gd-invite">Invite</button>
+                </div>
+              </div>
+              <div class="gd-meta-art" aria-hidden="true">
+                <svg width="110" height="86" viewBox="0 0 110 86" fill="none">
+                  <rect x="14" y="6" width="34" height="24" rx="2" fill="#1e40af" stroke="#64748b" stroke-width="2" />
+                  <rect x="60" y="6" width="34" height="24" rx="2" fill="#1e40af" stroke="#64748b" stroke-width="2" />
+                  <rect x="14" y="36" width="34" height="24" rx="2" fill="#1e40af" stroke="#64748b" stroke-width="2" />
+                  <rect x="60" y="36" width="34" height="24" rx="2" fill="#1e40af" stroke="#64748b" stroke-width="2" />
+                  <rect x="26" y="68" width="56" height="10" rx="5" fill="#22c55e" stroke="#15803d"
+                    stroke-width="1.5" />
+                  <line x1="31" y1="60" x2="31" y2="68" stroke="#64748b" stroke-width="2" />
+                  <line x1="77" y1="60" x2="77" y2="68" stroke="#64748b" stroke-width="2" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="gd-section-bar">User Authorizations</div>
+            <div class="gd-zebra-list" id="gd-auth-list">
+              <div class="gd-zebra-row"><span>&#128100; Asisten1</span><span>Control (No Input), Wake, Chat, Commands,
+                  Details</span><span></span></div>
+              <div class="gd-zebra-row"><span>&#128100; admin</span><span>Full Rights</span><span></span></div>
+            </div>
+
+            <div class="gd-section-bar">Devices</div>
+            <div class="gd-zebra-list" id="gd-devices-list"></div>
+          </div>
+
+          <!-- Tab 2: Summary -->
+          <div id="gd-panel-summary" class="gd-panel">
+            <div class="gd-header-row">
+              <button type="button" class="gd-back-btn" id="btn-gd-back-summary"
+                title="Kembali ke My Devices">&#9664;</button>
+              <h2 class="gd-title" id="gd-summary-title">Summary - LAB-404</h2>
+            </div>
+
+            <div class="gd-charts-grid">
+              <div class="gd-chart-box">
+                <div class="gd-chart-title">Power States</div>
+                <canvas id="gd-donut-power" width="160" height="160"></canvas>
+              </div>
+              <div class="gd-chart-box">
+                <div class="gd-chart-title">Agent Types</div>
+                <canvas id="gd-donut-agent" width="160" height="160"></canvas>
+              </div>
+              <div class="gd-chart-box">
+                <div class="gd-chart-title">Connectivity</div>
+                <canvas id="gd-donut-conn" width="160" height="160"></canvas>
+              </div>
+              <div class="gd-chart-box">
+                <div class="gd-chart-title">Security</div>
+                <canvas id="gd-donut-sec" width="160" height="160"></canvas>
+              </div>
+            </div>
+
+            <div id="gd-summary-stats"></div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+         PAGE 2 Â· MY ACCOUNT
+    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <section id="page-account" class="page-section">
+
+        <h1 class="page-heading account-title">My Account</h1>
+
+        <div class="account-outer">
+          <!-- Left column -->
+          <div class="account-left">
+
+            <p class="acct-sub">Account actions</p>
+            <ul class="acct-links">
+              <li><a href="#" class="acct-link" id="link-notif">Enable web notifications</a></li>
+              <li><a href="#" class="acct-link" id="link-locale">Localization Settings</a></li>
+              <li><a href="#" class="acct-link" id="link-notif-settings">Notification Settings</a></li>
+              <li><a href="#" class="acct-link" id="link-email">Change email address</a></li>
+              <li><a href="#" class="acct-link" id="link-password">Change password</a></li>
+              <li><a href="#" class="acct-link" id="link-delete">Delete account</a></li>
+              <li><a href="#" class="acct-link" id="link-token">Create login token</a></li>
+              <li><a href="#" class="acct-link" id="link-theme">Switch theme</a></li>
+              <li><a href="#" class="acct-link" id="link-icons">Icons Customization</a></li>
+            </ul>
+
+            <!-- Device Groups section -->
+            <div class="dg-section">
+              <div class="dg-header">
+                <span class="dg-title">Device Groups</span>
+                <span class="dg-dash">-</span>
+                <button type="button" class="dg-new-btn" id="btn-new-group">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"
+                    stroke-linecap="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <line x1="12" y1="8" x2="12" y2="16" />
+                    <line x1="8" y1="12" x2="16" y2="12" />
+                  </svg>
+                  New
+                </button>
+              </div>
+              <div id="account-groups-list" class="dg-list"></div>
+            </div>
+
+            <!-- Inline form area (activated by action links) -->
+            <div id="inline-form-area" class="inline-form-area"></div>
+            <div id="token-output-global" class="token-out" style="display:none"></div>
+          </div>
+
+          <!-- Right column - avatar -->
+          <div class="account-right">
+            <div class="av-box">
+              <div class="av-img-wrap" id="account-avatar-preview">
+                <!-- SVG default avatar: faceless dark-haired man in green shirt -->
+                <svg viewBox="0 0 155 155" width="155" height="155" xmlns="http://www.w3.org/2000/svg" role="img"
+                  aria-label="Avatar pengguna">
+                  <defs>
+                    <linearGradient id="av-skin" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#c99e74" />
+                      <stop offset="100%" stop-color="#8d6239" />
+                    </linearGradient>
+                    <linearGradient id="av-shirt" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#58a67d" />
+                      <stop offset="100%" stop-color="#2e6f4d" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="0" y="0" width="155" height="155" fill="#ffffff" />
+                  <path
+                    d="M24 142 C24 114 48 102 77.5 102 C107 102 131 114 131 142 C131 147 108 151 77.5 151 C47 151 24 147 24 142 Z"
+                    fill="url(#av-shirt)" />
+                  <polygon points="64,102 77.5,122 91,102" fill="#e5e7eb" />
+                  <rect x="68" y="84" width="19" height="22" rx="6" fill="url(#av-skin)" />
+                  <ellipse cx="77.5" cy="58" rx="26" ry="30" fill="url(#av-skin)" />
+                  <path
+                    d="M51 56 C49 31 62 19 80 19 C100 19 109 34 105 58 C101 66 96 68 95 57 C95 45 86 38 72 39 C60 40 54 47 51 56 Z"
+                    fill="#333333" />
+                </svg>
+              </div>
+            </div>
+            <label class="av-change-link" for="avatar-file-input">Change image</label>
+            <input type="file" id="avatar-file-input" accept="image/*" hidden>
+          </div>
+        </div>
+      </section>
+
+      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+         PAGE 3 Â· MY EVENTS
+    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <section id="page-events" class="page-section">
+
+        <!-- Tab bar -->
+        <div class="ev-tabbar">
+          <button type="button" class="ev-tab active" data-tab="timeline">Events</button>
+          <button type="button" class="ev-tab" data-tab="reports">Reports</button>
+        </div>
+
+        <!-- Timeline panel -->
+        <div id="tab-timeline" class="ev-panel active">
+          <h2 class="ev-page-title">My Events</h2>
+          <div class="ev-toolbar">
+            <div class="ev-filters">
+              <label class="ev-filter-lbl">Filter:
+                <select id="events-type-filter" class="tb-select">
+                  <option value="all" selected>All logs</option>
+                  <option value="powered_on">Device Powered On</option>
+                  <option value="offline">Device Powered Off</option>
+                  <option value="group_change">Group Changes</option>
+                  <option value="anomaly">Anomalies</option>
+                  <option value="recovery">Recovery</option>
+                </select>
+              </label>
+              <label class="ev-filter-lbl">Show:
+                <select id="events-limit-filter" class="tb-select">
+                  <option value="50" selected>Last 50</option>
+                  <option value="100">Last 100</option>
+                  <option value="500">Last 500</option>
+                </select>
+              </label>
+              <button type="button" id="btn-events-quick-export" class="ev-dl-btn" title="Unduh log tampil (CSV)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="events-timeline-list" class="ev-list"></div>
+        </div>
+
+        <!-- Reports panel -->
+        <div id="tab-reports" class="ev-panel">
+          <h2 class="ev-page-title">My Reports</h2>
+          <div class="rpt-toolbar">
+            <button type="button" id="btn-generate-report" class="rpt-gen-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="13" y2="17" />
+              </svg>
+              Generate Report...
+            </button>
+          </div>
+          <div id="rpt-options-panel" class="rpt-options-panel" style="display:none">
+            <div class="rpt-opt-title">Generate Report</div>
+            <div class="rpt-opt-row">
+              <label for="rpt-type-select">Report Type</label>
+              <select id="rpt-type-select" class="tb-select">
+                <option value="events">Event Logs Summary</option>
+                <option value="inventory">Device Inventory &amp; Resource Report</option>
+                <option value="anomalies">Anomaly History</option>
+              </select>
+            </div>
+            <div class="rpt-opt-row">
+              <label for="rpt-format-select">Format</label>
+              <select id="rpt-format-select" class="tb-select">
+                <option value="csv">CSV (.csv)</option>
+                <option value="json">JSON (.json)</option>
+                <option value="print">Print / PDF</option>
+              </select>
+            </div>
+            <div class="rpt-opt-actions">
+              <button type="button" id="btn-rpt-run" class="rpt-gen-btn">Download / Generate</button>
+              <button type="button" id="btn-rpt-cancel" class="tb-btn tb-plain">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main><!-- /.main-content -->
+  </div><!-- /.app-shell -->
+
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     MODALS
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+
+  <!-- Node Detail Modal -->
+  <div id="modal-node" class="modal-bg" style="display:none">
+    <div class="modal modal-lg">
+      <div class="modal-hd">
+        <div>
+          <h3 id="modal-node-title" class="modal-title">Device Detail</h3>
+          <span id="modal-node-status" class="st-pill st-online">online</span>
+        </div>
+        <button class="modal-x" id="btn-close-node-modal">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div id="modal-node-inventory" class="inv-grid"></div>
+        <div class="chart-wrap">
+          <div class="chart-label">Telemetri Real-Time (20 Sampel Terakhir)</div>
+          <canvas id="node-telemetry-chart" width="700" height="220"></canvas>
+        </div>
+        <div id="modal-anomaly-status" class="anomaly-box" style="display:none"></div>
+        <div id="modal-remote-feedback" class="set-feedback" style="margin-top:8px"></div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-settings" id="btn-remote-terminal">Remote Terminal</button>
+        <button type="button" class="tb-btn tb-settings" id="btn-remote-desktop">Remote Desktop</button>
+        <button type="button" class="tb-btn tb-plain" id="btn-remote-files">MeshFiles</button>
+        <button type="button" class="tb-btn tb-settings" id="btn-node-log">Log</button>
+        <button type="button" class="tb-btn tb-plain" id="btn-export-node-json">&#11123; Export JSON</button>
+        <button type="button" class="tb-btn tb-connect" id="btn-close-node-footer">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Device Log History Modal (opened from the "Log" button on a device) -->
+  <div id="modal-device-log" class="modal-bg" style="display:none">
+    <div class="modal modal-lg">
+      <div class="modal-hd">
+        <div>
+          <h3 id="device-log-title" class="modal-title">Riwayat Log Perangkat</h3>
+          <div id="device-log-subtitle" class="device-log-subtitle"></div>
+        </div>
+        <button class="modal-x" id="btn-close-device-log">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div class="device-log-toolbar">
+          <label class="tb-label">Tipe
+            <select id="device-log-type" class="tb-select">
+              <option value="all" selected>All logs</option>
+              <option value="powered_on">Device Powered On</option>
+              <option value="offline">Device Powered Off</option>
+              <option value="anomaly">Anomalies</option>
+              <option value="recovery">Recovery</option>
+              <option value="group_change">Group Changes</option>
+            </select>
+          </label>
+          <label class="tb-label">Jumlah
+            <select id="device-log-limit" class="tb-select">
+              <option value="50" selected>Last 50</option>
+              <option value="100">Last 100</option>
+              <option value="500">Last 500</option>
+            </select>
+          </label>
+          <span id="device-log-count" class="device-log-count"></span>
+        </div>
+        <div id="device-log-feedback" class="device-log-feedback" role="alert"></div>
+        <div class="device-log-table-wrap">
+          <table class="device-log-table">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Tipe</th>
+                <th>Deskripsi</th>
+                <th>Pengguna</th>
+              </tr>
+            </thead>
+            <tbody id="device-log-body">
+              <tr>
+                <td colspan="4" class="ph-loading">Memuat riwayat log...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-plain" id="btn-device-log-export">&#11123; Export CSV</button>
+        <button type="button" class="tb-btn tb-connect" id="btn-close-device-log2">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Device Camera Share Modal (browser getUserMedia) -->
+  <div id="modal-camera-share" class="modal-bg" style="display:none">
+    <div class="modal modal-lg camera-share-modal">
+      <div class="modal-hd">
+        <div>
+          <h3 id="camera-share-title" class="modal-title">Bagikan Kamera</h3>
+          <div id="camera-share-subtitle" class="device-log-subtitle"></div>
+        </div>
+        <button class="modal-x" id="btn-close-camera-share">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div id="camera-share-feedback" class="device-log-feedback" role="alert"></div>
+        <div class="camera-share-preview-wrap">
+          <video id="camera-share-video" autoplay playsinline muted></video>
+          <div id="camera-share-placeholder" class="camera-share-placeholder">Klik Mulai Kamera untuk mengaktifkan pratinjau</div>
+        </div>
+        <div class="camera-share-controls" style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap">
+          <button type="button" class="tb-btn tb-connect" id="btn-camera-start">Mulai Kamera</button>
+          <button type="button" class="tb-btn tb-plain" id="btn-camera-stop" style="display:none">Berhenti</button>
+          <button type="button" class="tb-btn tb-plain" id="btn-camera-send" style="display:none">Kirim Frame ke Perangkat</button>
+        </div>
+        <div id="camera-share-status" class="device-log-subtitle" style="text-align:center;margin-top:8px"></div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-plain" id="btn-close-camera-share2">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <!-- Settings Modal — Remote Desktop Settings (EITSS style) + Anomali tab -->
+  <div id="modal-settings" class="modal-bg" style="display:none">
+    <div class="modal rds-modal">
+
+      <!-- Header: navy bg, white text, × close -->
+      <div class="rds-modal-hd">
+        <span class="rds-modal-title">Remote Desktop Settings</span>
+        <button type="button" class="rds-close-btn" id="btn-close-settings">&times;</button>
+      </div>
+
+      <!-- Tab bar: Agent | Anomali & Interval -->
+      <div class="rds-tabbar">
+        <button type="button" class="rds-tab active" data-rdstab="agent">Agent</button>
+        <button type="button" class="rds-tab" data-rdstab="anomali">Anomali &amp; Interval</button>
+      </div>
+
+      <!-- ── TAB: AGENT ── -->
+      <div id="rds-panel-agent" class="rds-panel active">
+        <div class="rds-dropdown-group">
+
+          <!-- Quality -->
+          <div class="rds-select-wrap">
+            <label class="rds-select-label" for="rds-quality">Quality</label>
+            <div class="rds-select-box">
+              <select id="rds-quality" class="rds-select">
+                <option value="10">10%</option>
+                <option value="20" selected>20%</option>
+                <option value="40">40%</option>
+                <option value="60">60%</option>
+                <option value="80">80%</option>
+                <option value="100">100%</option>
+              </select>
+              <svg class="rds-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+
+          <!-- Scaling -->
+          <div class="rds-select-wrap">
+            <label class="rds-select-label" for="rds-scaling">Scaling</label>
+            <div class="rds-select-box">
+              <select id="rds-scaling" class="rds-select">
+                <option value="12.5" selected>12.5%</option>
+                <option value="25">25%</option>
+                <option value="50">50%</option>
+                <option value="75">75%</option>
+                <option value="100">100%</option>
+              </select>
+              <svg class="rds-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+
+          <!-- Frame rate -->
+          <div class="rds-select-wrap">
+            <label class="rds-select-label" for="rds-framerate">Frame rate</label>
+            <div class="rds-select-box">
+              <select id="rds-framerate" class="rds-select">
+                <option value="very-slow" selected>Very slow</option>
+                <option value="slow">Slow</option>
+                <option value="medium">Medium</option>
+                <option value="fast">Fast</option>
+              </select>
+              <svg class="rds-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+
+          <!-- Encoding -->
+          <div class="rds-select-wrap">
+            <label class="rds-select-label" for="rds-encoding">Encoding</label>
+            <div class="rds-select-box">
+              <select id="rds-encoding" class="rds-select">
+                <option value="webp" selected>WEBP</option>
+                <option value="jpeg">JPEG</option>
+                <option value="png">PNG</option>
+              </select>
+              <svg class="rds-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+
+        </div>
+        <!-- inline success toast for Agent tab -->
+        <div id="rds-agent-feedback" class="rds-feedback" style="display:none"></div>
+      </div>
+
+      <!-- ── TAB: ANOMALI & INTERVAL ── -->
+      <div id="rds-panel-anomali" class="rds-panel">
+        <form id="form-settings">
+          <p class="modal-sub" style="margin-bottom:12px">Alert <em>My Events</em> aktif saat metrik melebihi batas di bawah.</p>
+          <div class="set-row">
+            <label for="set-cpu">CPU Threshold (%)</label>
+            <input type="number" id="set-cpu" class="set-input" min="1" max="100" value="90">
+          </div>
+          <div class="set-row">
+            <label for="set-ram">RAM Threshold (%)</label>
+            <input type="number" id="set-ram" class="set-input" min="1" max="100" value="85">
+          </div>
+          <div class="set-row">
+            <label for="set-disk">Disk Threshold (%)</label>
+            <input type="number" id="set-disk" class="set-input" min="1" max="100" value="90">
+          </div>
+          <div class="set-row">
+            <label for="set-interval">Heartbeat Interval (detik)</label>
+            <input type="number" id="set-interval" class="set-input" min="10" max="300" value="30">
+          </div>
+          <div id="settings-feedback" class="set-feedback"></div>
+          <div class="rds-footer" style="margin-top:16px">
+            <button type="button" class="rds-btn-cancel" id="btn-cancel-settings">Batal</button>
+            <button type="submit" class="rds-btn-ok">Simpan</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Footer buttons (only shown for Agent tab) -->
+      <div class="rds-footer" id="rds-agent-footer">
+        <button type="button" class="rds-btn-cancel" id="btn-rds-cancel">Cancel</button>
+        <button type="button" class="rds-btn-ok"     id="btn-rds-ok">OK</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Add Agent Command Modal -->
+  <div id="modal-agent-cmd" class="modal-bg" style="display:none">
+    <div class="modal">
+      <div class="modal-hd">
+        <h3 class="modal-title">+ Add Agent Command</h3>
+        <button class="modal-x" id="btn-close-agent-cmd">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <p class="modal-sub">Jalankan di perangkat target untuk bergabung ke grup
+          <strong id="agent-cmd-group">LAB-404</strong>:
+        </p>
+        <div class="cmd-blk">
+          <div class="cmd-os">Windows (PowerShell)</div>
+          <code id="cmd-windows" class="cmd-code"></code>
+          <button class="cmd-copy" onclick="copyCmd('cmd-windows')">Copy</button>
+        </div>
+        <div class="cmd-blk">
+          <div class="cmd-os">Linux / macOS (Bash)</div>
+          <code id="cmd-linux" class="cmd-code"></code>
+          <button class="cmd-copy" onclick="copyCmd('cmd-linux')">Copy</button>
+        </div>
+        <div class="cmd-blk">
+          <div class="cmd-os">Android (Termux)</div>
+          <code id="cmd-android" class="cmd-code"></code>
+          <button class="cmd-copy" onclick="copyCmd('cmd-android')">Copy</button>
+        </div>
+        <p class="cmd-note">* Dapatkan API_KEY dari My Account &rarr; Create login token</p>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-plain" id="btn-close-agent-cmd2">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Notes Modal -->
+  <div id="modal-personal-notes" class="modal-bg" style="display:none">
+    <div class="modal modal-sm" style="max-width:440px">
+      <div class="modal-hd">
+        <h3 class="modal-title">Personal Notes</h3>
+        <button type="button" class="modal-x" id="btn-close-notes">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <textarea id="personal-notes-input" rows="7"
+          style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:6px;font-family:inherit;font-size:13px;resize:vertical"
+          placeholder="Tulis catatan pribadi di sini... (tersimpan otomatis)"></textarea>
+        <div id="notes-save-hint" style="font-size:11px;color:#6b7280;margin-top:6px">Tersimpan otomatis di browser.
+        </div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-plain" id="btn-close-notes2">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login is the full-page #login-view above (state belum login),
+     toggled by app.js - no login modal anymore. -->
+
+  <!-- Offline banner -->
+  <div id="offline-banner" class="offline-banner" style="display:none">
+    &#9888; Server Offline (Mode Cache) - menampilkan data terakhir yang tersimpan
+  </div>
+
+  <!-- â•â•â• SCRIPTS â•â•â• -->
+  <script>
+    function copyCmd(id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent).then(function () {
+        var b = el.nextElementSibling; b.textContent = 'Copied!';
+        setTimeout(function () { b.textContent = 'Copy' }, 2000);
+      });
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/devices.js"></script>
+  <script src="/js/device-detail.js"></script>
+  <script src="/js/device-detail.js"></script>
+  <script src="/js/device-detail.js"></script>
+  <script src="/js/events.js"></script>
+  <script src="/js/account.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(function () { });
+    }
+  </script>
+</body>
+
+</html>
+
+
+
+
+
+

@@ -1,0 +1,165 @@
+﻿'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const session = require('express-session');
+
+// Lightweight .env loader (supports backend/.env without external dependency)
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const idx = trimmed.indexOf('=');
+    if (idx === -1) continue;
+    const key = trimmed.slice(0, idx).trim();
+    const val = trimmed.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+    if (!(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadEnvFile(path.join(__dirname, '.env'));
+
+const db = require('./db');
+const { runSeeder } = require('./services/seeder');
+const { startBackgroundSync } = require('./services/meshcentralService');
+const { setStreamBroadcast, clearNodeAnomalies } = require('./services/anomaly');
+
+const authRoutes = require('./routes/auth');
+const agentsRoutes = require('./routes/agents');
+const devicesRoutes = require('./routes/devices');
+const eventsRoutes = require('./routes/events');
+const accountRoutes = require('./routes/account');
+const { router: streamRoutes, broadcast } = require('./routes/stream');
+
+const app = express();
+const PORT = parseInt(process.env.PORT, 10) || 3000;
+const OFFLINE_THRESHOLD_SECONDS = 60;
+
+// Wire SSE broadcast into anomaly service
+setStreamBroadcast(broadcast);
+
+// CORS headers
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,x-api-key');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+app.use(express.json({ limit: '5mb' }));
+
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || 'eitss-super-secret-key-2026',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000,
+    },
+  })
+);
+
+// Serve dashboard/ as static root
+const dashboardDir = path.join(__dirname, '..', 'dashboard');
+app.use(express.static(dashboardDir));
+
+// Mount API and auth routes
+app.use('/', authRoutes);
+app.use('/', agentsRoutes);
+app.use('/', devicesRoutes);
+app.use('/', eventsRoutes);
+app.use('/', accountRoutes);
+app.use('/', streamRoutes);
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, port: PORT, timestamp: Math.floor(Date.now() / 1000) });
+});
+
+// Ensure configured API_KEY exists and is active in api_keys
+function ensureConfiguredApiKey() {
+  const envKey = process.env.API_KEY;
+  if (!envKey) return;
+  const existing = db.get('SELECT id FROM api_keys WHERE key_value = ?', [envKey]);
+  if (!existing) {
+    const admin = db.get('SELECT id FROM users ORDER BY id ASC LIMIT 1');
+    const userId = admin ? admin.id : 1;
+    db.run(
+      'INSERT INTO api_keys (key_value, label, user_id, is_active) VALUES (?, ?, ?, 1)',
+      [envKey, 'Configured Env Key', userId]
+    );
+  }
+}
+
+// Periodic offline detector (every 60 seconds)
+function startOfflineMonitor() {
+  setInterval(() => {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const staleNodes = db.all(
+        `SELECT * FROM nodes WHERE status = 'online' AND (last_seen IS NULL OR (? - last_seen) >= ?)`,
+        [now, OFFLINE_THRESHOLD_SECONDS]
+      );
+
+      for (const node of staleNodes) {
+        db.run("UPDATE nodes SET status = 'offline' WHERE id = ?", [node.id]);
+        clearNodeAnomalies(node.id);
+        db.run(
+          'INSERT INTO events (event_type, node_id, group_id, description, created_at) VALUES (?, ?, ?, ?, ?)',
+          [
+            'offline',
+            node.id,
+            node.group_id,
+            `Device Offline: ${node.hostname} tidak merespons lebih dari ${OFFLINE_THRESHOLD_SECONDS} detik`,
+            now,
+          ]
+        );
+        broadcast('node_offline', {
+          id: node.id,
+          hostname: node.hostname,
+          status: 'offline',
+          last_seen: node.last_seen,
+        });
+      }
+    } catch (err) {
+      console.error('[OfflineMonitor] Error:', err);
+    }
+  }, 60000);
+}
+
+async function startServer() {
+  await db.initDb();
+  await runSeeder(db);
+  // Refresh last_seen for seeded "online" nodes so they appear online at startup
+  const freshNow = Math.floor(Date.now() / 1000);
+  db.run("UPDATE nodes SET last_seen = ? WHERE status = 'online'", [freshNow]);
+  ensureConfiguredApiKey();
+  startOfflineMonitor();
+
+  return new Promise((resolve) => {
+    const server = app.listen(PORT, () => {
+      console.log(`[Backend] EITSS server listening on http://localhost:${PORT}`);
+      startBackgroundSync();
+      resolve(server);
+    });
+  });
+}
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('[Backend] Fatal error:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { app, startServer };
+
+

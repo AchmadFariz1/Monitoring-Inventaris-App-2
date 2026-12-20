@@ -1,0 +1,11 @@
+.kilo/
+.kilocode/
+.kiro/
+
+node_modules/
+backend/.env
+agent/.env
+*.err
+*.log
+backend/data/database.sqlite
+agent/cache.json

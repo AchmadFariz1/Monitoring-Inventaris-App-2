@@ -1,0 +1,103 @@
+﻿/* ═══════════════════════════════════════════════════════
+   ACCOUNT.CSS  —  My Account page
+   Reference: EITSS / MeshCentral My Account screenshot
+   ═══════════════════════════════════════════════════════ */
+
+/* Page title: regular weight, not bold like other page headings */
+.account-title{
+  font-size:28px;font-weight:400;color:#222222;margin-bottom:16px;
+}
+
+/* Outer two-column layout: left = actions + groups, right = avatar */
+.account-outer{
+  display:flex;justify-content:space-between;align-items:flex-start;
+  gap:28px;margin-top:0;
+}
+.account-left{flex:1;min-width:0}
+.account-right{flex:0 0 155px;width:155px}
+
+/* "Account actions" subtitle */
+.acct-sub{font-size:13px;font-weight:600;color:#222222;margin-bottom:6px}
+
+/* Action links list (classic blue underline, like reference) */
+.acct-links{list-style:none;padding-left:28px;margin:0 0 20px 0;line-height:1.75}
+.acct-links li{margin-bottom:0;line-height:1.75}
+.acct-link{
+  display:inline-block;padding:3px 0;
+  font-size:13px;color:#0056b3;text-decoration:underline;
+}
+.acct-link:hover{color:#1a0dab}
+
+/* Device Groups section */
+.dg-section{margin-bottom:16px}
+.dg-header{display:flex;align-items:center;gap:0;margin-bottom:10px}
+.dg-title{font-size:13px;font-weight:600;color:#222222}
+.dg-dash{margin:0 6px;color:#222222}
+.dg-new-btn{
+  display:inline-flex;align-items:center;gap:4px;
+  background:#2b579a;color:#fff;border:none;border-radius:3px;
+  padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;
+}
+.dg-new-btn:hover{background:#204a7d}
+.dg-list{display:flex;flex-wrap:wrap;gap:12px}
+
+/* Group card (reference: grey rect, computer/network icon, name, rights) */
+.dg-card{
+  display:flex;align-items:center;gap:10px;
+  border:1px solid #d4d4d4;border-radius:3px;
+  padding:12px 14px;background:#f2f2f2;cursor:pointer;
+  width:250px;
+}
+.dg-card:hover{background:#e8e8e8}
+.dg-icon{
+  width:36px;height:36px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+}
+.dg-icon svg{display:block}
+.dg-name{font-size:14px;font-weight:400;color:#222222}
+.dg-rights{font-size:12px;color:#444444}
+
+/* Avatar box (right column) — frame only, link sits below it */
+.av-box{
+  width:155px;height:155px;
+  border:1px solid #cccccc;border-radius:3px;
+  overflow:hidden;background:#eeeeee;
+}
+.av-img-wrap{
+  width:100%;height:100%;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  background:#eeeeee;
+}
+.av-img-wrap img{width:100%;height:100%;object-fit:cover;display:block}
+.av-img-wrap svg{display:block}
+.av-change-link{
+  display:block;font-size:13px;color:#0056b3;
+  text-decoration:underline;cursor:pointer;
+  margin-top:8px;text-align:center;
+}
+.av-change-link:hover{color:#1a0dab}
+
+/* Transient toast — only shown on a denied user action, never on page load */
+.acct-toast{
+  position:fixed;right:16px;bottom:16px;z-index:1200;
+  background:#333333;color:#ffffff;
+  padding:10px 14px;border-radius:3px;
+  font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.25);
+}
+
+/* Inline form area */
+.inline-form-area{margin-top:14px}
+.inf-card{border:1px solid var(--bdr);border-radius:7px;padding:14px;background:#fff}
+.inf-card h4{font-size:13px;font-weight:700;margin-bottom:10px}
+
+/* Token output */
+.token-out{
+  margin-top:10px;padding:10px 12px;border-radius:5px;
+  background:rgba(124,197,29,.12);border:1px solid var(--lime);
+  font-family:monospace;font-size:12px;word-break:break-all;
+}
+
+@media (max-width:700px){
+  .account-outer{flex-direction:column}
+  .account-right{flex-basis:auto}
+}
