@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const express = require('express');
 const session = require('express-session');
 
@@ -38,7 +39,20 @@ const { router: streamRoutes, broadcast } = require('./routes/stream');
 
 const app = express();
 const PORT = parseInt(process.env.PORT, 10) || 3000;
-const OFFLINE_THRESHOLD_SECONDS = 60;
+function getLanIpv4() {
+  const results = [];
+  const ifaces = os.networkInterfaces();
+  for (const name of Object.keys(ifaces)) {
+    for (const iface of ifaces[name] || []) {
+      if (iface.family === 'IPv4' && !iface.internal && iface.address) {
+        results.push(iface.address);
+      }
+    }
+  }
+  return results;
+}
+
+const OFFLINE_THRESHOLD_SECONDS = 90;
 
 // Wire SSE broadcast into anomaly service
 setStreamBroadcast(broadcast);
@@ -82,6 +96,38 @@ app.use('/', streamRoutes);
 // Health check endpoint
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, port: PORT, timestamp: Math.floor(Date.now() / 1000) });
+});
+
+// Quick connectivity test endpoint (accessible from any LAN PC without auth)
+app.get('/api/ping', (req, res) => {
+  res.json({ ok: true, serverTime: Math.floor(Date.now() / 1000) });
+});
+
+// Server info endpoint for "Connect Agent" modal (LAN IP, port, agent command)
+app.get('/api/server-info', (req, res) => {
+  const lans = getLanIpv4();
+  res.json({
+    ok: true,
+    port: PORT,
+    lanIps: lans,
+    primaryIp: lans[0] || '127.0.0.1',
+    agentCommand: (lans[0] ? 'node agent/agent.js --server=http://' + lans[0] + ':3000' : 'node agent/agent.js --server=http://localhost:3000'),
+  });
+});
+
+// Request logger for non-localhost clients (LAN agent/dashboard)
+app.use((req, res, next) => {
+  const ip = req.ip || req.connection.remoteAddress || req.socket.remoteAddress || 'unknown';
+  const isLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip.startsWith('::ffff:127.');
+  if (!isLocal && req.path.startsWith('/api/')) {
+    const start = Date.now();
+    res.on('finish', () => {
+      const duration = Date.now() - start;
+      const bodyHost = (req.body && req.body.inventory && req.body.inventory.hostname) || '';
+      console.log(`[LAN-REQ] ${req.method} ${req.path} from=${ip} hostname=${bodyHost} status=${res.statusCode} ${duration}ms`);
+    });
+  }
+  next();
 });
 
 // Ensure configured API_KEY exists and is active in api_keys
@@ -145,8 +191,11 @@ async function startServer() {
   startOfflineMonitor();
 
   return new Promise((resolve) => {
-    const server = app.listen(PORT, () => {
-      console.log(`[Backend] EITSS server listening on http://localhost:${PORT}`);
+    const server = app.listen(PORT, '0.0.0.0', () => {
+      const lans = getLanIpv4();
+      const lanUrls = lans.map(ip => `http://${ip}:${PORT}`).join(', ') || `http://localhost:${PORT}`;
+      console.log(`[Backend] EITSS server listening on http://0.0.0.0:${PORT}`);
+      console.log(`[Backend] Akses LAN (PC lain): ${lanUrls}`);
       startBackgroundSync();
       resolve(server);
     });

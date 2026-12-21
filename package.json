@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node start-all.js",
     "agent": "node agent/agent.js",
+    "simulate": "node simulate-lab.js",
     "seed": "node backend/services/seeder.js",
     "test": "jest"
   },

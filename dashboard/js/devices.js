@@ -1,5 +1,12 @@
-﻿(function () {
+(function () {
   'use strict';
+
+  /* Unregister old service workers so latest JS/CSS always loads */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+      regs.forEach(function (reg) { reg.unregister(); });
+    });
+  }
 
   var allNodes = [];
   var autoOn = true;
@@ -36,12 +43,39 @@
     return (v !== null && v !== undefined) ? Number(v).toFixed(0) + '%' : '-';
   }
 
-  /* â”€â”€ SSE: live media frames â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ── SSE: live media frames ────────────────────────────── */
+  function onMediaFrameReceived(deviceId) {
+    var frame = mediaFrames[deviceId];
+    if (!frame || !frame.dataUrl) return;
+    var imgEl = document.getElementById('nc-screen-img-' + deviceId);
+    if (imgEl) {
+      imgEl.src = frame.dataUrl;
+    }
+  }
+
+  function pollScreenFrame(deviceId) {
+    if (!deviceId) return;
+    fetch('/api/devices/' + encodeURIComponent(deviceId) + '/media')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && d.success && d.frame && d.frame.dataUrl) {
+          mediaFrames[deviceId] = {
+            dataUrl: d.frame.dataUrl,
+            type: d.frame.type || 'screen',
+            updatedAt: d.frame.updatedAt ? d.frame.updatedAt * 1000 : Date.now(),
+            source: d.frame.source || 'agent',
+          };
+          renderDevices();
+        }
+      })
+      .catch(function (err) {
+        console.warn('[Devices] pollScreenFrame error:', err);
+      });
+  }
+
   function setupMediaSSE() {
     if (!window.EventSource) return;
-    if (window._mediaSse) {
-      try { window._mediaSse.close(); } catch (e) {}
-    }
+    if (window._mediaSse) return;
     var sse = new EventSource('/api/stream');
     window._mediaSse = sse;
     sse.addEventListener('media_frame', function (ev) {
@@ -123,10 +157,11 @@
 
   /* â”€â”€ render main devices view â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function renderDevices() {
-    var container = q('devices-container');
-    if (!container) return;
-    updateSummary();
-    var nodes = getVisible();
+    try {
+      var container = q('devices-container');
+      if (!container) return;
+      updateSummary();
+      var nodes = getVisible();
 
     if (!nodes.length) {
       container.innerHTML = '<div class="ph-loading">Tidak ada perangkat yang cocok.</div>';
@@ -201,21 +236,24 @@
         var frame = mediaFrames[node.id] || null;
         var hasFrame = frame && frame.dataUrl;
         var isScreenCamActive = (viewMode === 'screen' || viewMode === 'camera') && hasFrame;
+        var isWaitingScreen = (viewMode === 'screen' || viewMode === 'camera') && !hasFrame;
 
         var screenHtml = isOnline && isScreenCamActive
-          ? '<img src="' + escHtml(frame.dataUrl) + '" class="nc-live-img" alt="Live ' + viewMode + '" title="' + viewMode + '">'
-          : (isOnline
-            ? '<div class="nc-live-top"><span>â— ONLINE</span><span>' + (node.ip_address || '-') + '</span></div>' +
-              '<div class="nc-live-info">' +
-                '<div>OS : ' + (node.os_name || node.os_platform || '-') + '</div>' +
-                '<div>CPU: ' + (node.cpu_model ? node.cpu_model.slice(0, 26) : '-') + '</div>' +
-              '</div>' +
-              '<div class="nc-live-metrics">' +
-                '<div class="nc-live-chip">CPU ' + pct(node.cpu_percent) + '</div>' +
-                '<div class="nc-live-chip">RAM ' + pct(node.ram_percent) + '</div>' +
-                '<div class="nc-live-chip">DSK ' + pct(node.disk_percent) + '</div>' +
-              '</div>'
-            : '<div class="nc-disconnected-txt">Disconnected</div>');
+          ? '<img id="nc-screen-img-' + node.id + '" src="' + escHtml(frame.dataUrl) + '" class="nc-live-img" alt="Live ' + viewMode + '" title="' + viewMode + '">'
+          : (isOnline && isWaitingScreen
+            ? '<div id="nc-screen-wait-' + node.id + '" class="nc-disconnected-txt">Menunggu stream layar...</div>'
+            : (isOnline
+              ? '<div class="nc-live-top"><span>&#9679; ONLINE</span><span>' + (node.ip_address || '-') + '</span></div>' +
+                '<div class="nc-live-info">' +
+                  '<div>OS : ' + (node.os_name || node.os_platform || '-') + '</div>' +
+                  '<div>CPU: ' + (node.cpu_model ? node.cpu_model.slice(0, 26) : '-') + '</div>' +
+                '</div>' +
+                '<div class="nc-live-metrics">' +
+                  '<div class="nc-live-chip">CPU ' + pct(node.cpu_percent) + '</div>' +
+                  '<div class="nc-live-chip">RAM ' + pct(node.ram_percent) + '</div>' +
+                  '<div class="nc-live-chip">DSK ' + pct(node.disk_percent) + '</div>' +
+                '</div>'
+              : '<div class="nc-disconnected-txt">Disconnected</div>'));
 
         var viewToggleHtml = isOnline
           ? '<div class="nc-view-toggle" role="group" aria-label="Tampilan perangkat ' + node.hostname + '">' +
@@ -308,6 +346,11 @@
     // If group detail is open, refresh it too
     if (activeGroupName) {
       renderGroupDetail(activeGroupName);
+    }
+    } catch (e) {
+      console.error('[Devices] renderDevices error:', e);
+      var container = q('devices-container');
+      if (container) container.innerHTML = '<div class="ph-loading" style="color:#dc2626;font-weight:700">Error renderDevices: ' + (e && e.message ? e.message : String(e)) + '</div>';
     }
   }
 
@@ -774,23 +817,57 @@
 
   /* â”€â”€ load â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function loadDevices() {
-    fetch('/api/devices').then(function (r) {
-      if (r.status === 401) { window.EitssApp && window.EitssApp.showLoginModal(); return null; }
-      return r.json();
-    }).then(function (d) {
-      if (!d || !d.success || !Array.isArray(d.nodes)) return;
-      var pm = {};
-      allNodes.forEach(function (n) { pm[n.id] = n; });
-      allNodes = d.nodes.map(function (n) {
-        var p = pm[n.id];
-        return p ? Object.assign({}, n, { cpu_percent: p.cpu_percent, ram_percent: p.ram_percent, disk_percent: p.disk_percent }) : n;
-      });
-      try { localStorage.setItem('eitss_nodes', JSON.stringify(allNodes)); } catch (e) {}
-      renderDevices();
-    }).catch(function (e) { console.error('[Devices] load', e); });
+    try {
+      fetch('/api/devices').then(function (r) {
+        if (r.status === 401) { window.EitssApp && window.EitssApp.showLoginModal(); return null; }
+        return r.json();
+      }).then(function (d) {
+        if (!d || !d.success || !Array.isArray(d.nodes)) {
+          if (q('devices-container')) q('devices-container').innerHTML = '<div class="ph-loading">Gagal memuat daftar perangkat.</div>';
+          return;
+        }
+        var pm = {};
+        allNodes.forEach(function (n) { pm[n.id] = n; });
+        allNodes = d.nodes.map(function (n) {
+          var p = pm[n.id];
+          return p ? Object.assign({}, n, { cpu_percent: p.cpu_percent, ram_percent: p.ram_percent, disk_percent: p.disk_percent }) : n;
+        });
+        try { localStorage.setItem('eitss_nodes', JSON.stringify(allNodes)); } catch (e) {}
+        renderDevices();
+      }).catch(function (e) { console.error('[Devices] load error:', e); if (q('devices-container')) q('devices-container').innerHTML = '<div class="ph-loading" style="color:#dc2626;font-weight:700">Error memuat daftar perangkat: ' + (e && e.message ? e.message : String(e)) + '</div>'; });
+    } catch (e) {
+      console.error('[Devices] loadDevices exception:', e);
+      if (q('devices-container')) q('devices-container').innerHTML = '<div class="ph-loading" style="color:#dc2626;font-weight:700">Error loadDevices: ' + (e && e.message ? e.message : String(e)) + '</div>';
+    }
   }
 
-  /* â”€â”€ toolbar & group detail wiring â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* Connect Agent modal (multi-PC LAN onboarding) */
+  async function openConnectAgentModal() {
+    var m = q('modal-connect-agent');
+    if (!m) return;
+    var ipEl = q('connect-agent-ip');
+    var cmdEl = q('connect-agent-cmd');
+    var fb = q('connect-agent-feedback');
+    if (ipEl) ipEl.textContent = 'memuat...';
+    if (cmdEl) cmdEl.textContent = 'memuat...';
+    if (fb) fb.textContent = '';
+    m.style.display = 'flex';
+    try {
+      var r = await fetch('/api/server-info');
+      var d = await r.json();
+      if (d && d.ok) {
+        var ip = d.primaryIp || '127.0.0.1';
+        if (ipEl) ipEl.textContent = ip + ':' + d.port;
+        if (cmdEl) cmdEl.textContent = d.agentCommand || ('node agent/agent.js --server=http://' + ip + ':3000');
+      } else {
+        if (fb) fb.textContent = 'Gagal memuat info server.';
+      }
+    } catch (e) {
+      if (fb) fb.textContent = 'Gagal terhubung ke /api/server-info.';
+    }
+  }
+
+  /* ── toolbar & group detail wiring ───────────────────── */
   function initToolbar() {
     q('device-filter') && q('device-filter').addEventListener('input', renderDevices);
     q('device-sort') && q('device-sort').addEventListener('change', renderDevices);
@@ -816,12 +893,46 @@
     });
 
     q('btn-connect-all') && q('btn-connect-all').addEventListener('click', function () {
-      discAll = false; autoOn = true;
+      discAll = false;
+      autoOn = true;
       if (q('cb-auto')) q('cb-auto').checked = true;
+      allNodes.forEach(function (n) {
+        if (n.status === 'online') {
+          deviceViewMode[n.id] = 'screen';
+          if (!mediaFrames[n.id]) {
+            pollScreenFrame(n.id);
+          }
+        }
+      });
+      renderDevices();
       loadDevices();
     });
     q('btn-disconnect-all') && q('btn-disconnect-all').addEventListener('click', function () {
-      discAll = true; renderDevices();
+      discAll = true;
+      deviceViewMode = {};
+      Object.keys(cameraStreams).forEach(function (id) {
+        var stream = cameraStreams[id];
+        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      });
+      cameraStreams = {};
+      Object.keys(cameraIntervals).forEach(function (id) {
+        clearInterval(cameraIntervals[id]);
+      });
+      cameraIntervals = {};
+      renderDevices();
+    });
+
+    q('btn-connect-agent') && q('btn-connect-agent').addEventListener('click', openConnectAgentModal);
+    q('btn-close-connect-agent') && q('btn-close-connect-agent').addEventListener('click', function () {
+      var m = q('modal-connect-agent'); if (m) m.style.display = 'none';
+    });
+    q('btn-close-connect-agent2') && q('btn-close-connect-agent2').addEventListener('click', function () {
+      var m = q('modal-connect-agent'); if (m) m.style.display = 'none';
+    });
+    q('modal-connect-agent') && q('modal-connect-agent').addEventListener('click', function (e) {
+      if (e.target === e.currentTarget) {
+        var m = q('modal-connect-agent'); if (m) m.style.display = 'none';
+      }
     });
     q('cb-auto') && q('cb-auto').addEventListener('change', function (e) { autoOn = e.target.checked; });
 
@@ -858,8 +969,7 @@
       if (e.target === e.currentTarget) closeCameraShareModal();
     });
 
-    // Setup SSE for live media frames
-    setupMediaSSE();
+    // Media frame SSE ditangani lewat app.js (satu koneksi SSE global).
 
     q('btn-close-agent-cmd') && q('btn-close-agent-cmd').addEventListener('click', function () { q('modal-agent-cmd').style.display = 'none'; });
     q('btn-close-agent-cmd2') && q('btn-close-agent-cmd2').addEventListener('click', function () { q('modal-agent-cmd').style.display = 'none'; });
@@ -954,7 +1064,10 @@
   }
 
   window.EitssDevices = {
-    init: function () { initToolbar(); loadDevices(); },
+    init: function () {
+      try { initToolbar(); } catch (e) { console.error('[Devices] initToolbar error:', e); }
+      try { loadDevices(); } catch (e) { console.error('[Devices] loadDevices error:', e); }
+    },
     loadDevices: loadDevices,
     openNodeModal: openNodeModal,
     openDeviceLog: openDeviceLog,
@@ -986,10 +1099,25 @@
         renderDevices();
       }
     },
+    handleMediaFrame: function (d) {
+      if (!d || !d.deviceId || !d.dataUrl) return;
+      mediaFrames[d.deviceId] = {
+        dataUrl: d.dataUrl,
+        type: d.type || 'screen',
+        updatedAt: d.updatedAt ? d.updatedAt * 1000 : Date.now(),
+        source: d.source || 'agent',
+      };
+      onMediaFrameReceived(d.deviceId);
+      if (window.EitssDeviceDetail) window.EitssDeviceDetail.onSseMediaFrame(d.deviceId, d.dataUrl);
+      var imgEl = document.getElementById('nc-screen-img-' + d.deviceId);
+      var waitEl = document.getElementById('nc-screen-wait-' + d.deviceId);
+      if (waitEl || !imgEl) renderDevices();
+    },
     getMediaFrame: function (deviceId) {
       return mediaFrames[deviceId] || null;
     },
     openCameraShareModal: openCameraShareModal,
+    openConnectAgentModal: openConnectAgentModal,
     loadFromCache: function () {
       try { var s = localStorage.getItem('eitss_nodes'); if (s) { allNodes = JSON.parse(s); renderDevices(); return true; } } catch (e) {}
       return false;

@@ -80,6 +80,12 @@ function connectSSE(){
   sse.addEventListener('recovery',function(){
     if((window.location.hash||'#devices')==='#events')window.EitssEvents&&window.EitssEvents.loadEvents();
   });
+  sse.addEventListener('media_frame',function(e){
+    try{
+      var d=JSON.parse(e.data);
+      window.EitssDevices&&window.EitssDevices.handleMediaFrame&&window.EitssDevices.handleMediaFrame(d);
+    }catch(err){}
+  });
 
   sse.onerror=function(){
     setSse('disconnected','Reconnecting...');

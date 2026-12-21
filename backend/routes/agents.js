@@ -37,6 +37,8 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
     const inventory = body.inventory || {};
     const telemetry = body.telemetry || {};
     const hostname = inventory.hostname || body.hostname;
+    const ip = req.ip || req.connection.remoteAddress || req.socket.remoteAddress || 'unknown';
+    const isLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip.startsWith('::ffff:127.');
 
     if (!hostname) {
       return res.status(400).json({
@@ -80,13 +82,17 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
           inventory.cpu_clock || null,
           inventory.total_ram || null,
           inventory.total_disk || null,
-          inventory.ip_address || null,
+          inventory.ip_address || ip,
           inventory.mac_address || null,
           req.apiKey.id,
           now,
         ]
       );
       node = db.get('SELECT * FROM nodes WHERE id = ?', [insertRes.lastInsertRowid]);
+
+      if (!isLocal) {
+        console.log(`[LAN-REGISTER] New node auto-registered: hostname=${hostname} ip=${ip} nodeId=${node.id} group=${groupName}`);
+      }
 
       db.run(
         'INSERT INTO events (event_type, node_id, group_id, user_id, description, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -127,13 +133,17 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
           inventory.cpu_clock || null,
           inventory.total_ram || null,
           inventory.total_disk || null,
-          inventory.ip_address || null,
+          inventory.ip_address || ip,
           inventory.mac_address || null,
           req.apiKey.id,
           now,
           node.id,
         ]
       );
+
+      if (!isLocal) {
+        console.log(`[LAN-HEARTBEAT] Node ${hostname} (ip=${ip}) nodeId=${node.id} status=online`);
+      }
 
       if (wasOffline) {
         db.run(

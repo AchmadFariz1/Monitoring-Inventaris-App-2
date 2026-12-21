@@ -39,12 +39,13 @@ function spawnService(name, scriptPath) {
   return child;
 }
 
-function waitForBackend(url, retries = 30, delayMs = 500) {
+function waitForBackend(retries = 30, delayMs = 500) {
+  const healthUrl = (process.env.BACKEND_HEALTH_URL || 'http://localhost:3000/api/health');
   return new Promise((resolve, reject) => {
     let attempts = 0;
     const check = () => {
       attempts++;
-      const req = http.get(url, (res) => {
+      const req = http.get(healthUrl, (res) => {
         res.resume();
         if (res.statusCode === 200) {
           resolve();
@@ -86,8 +87,17 @@ async function main() {
   spawnService('Backend', path.join(ROOT_DIR, 'backend', 'server.js'));
 
   try {
-    await waitForBackend('http://localhost:3000/api/health');
-    console.log('[Launcher] Dashboard ready at: http://localhost:3000');
+    await waitForBackend();
+    const lans = [];
+    const ifaces = require('os').networkInterfaces();
+    for (const name of Object.keys(ifaces)) {
+      for (const iface of ifaces[name] || []) {
+        if (iface.family === 'IPv4' && !iface.internal && iface.address) lans.push(iface.address);
+      }
+    }
+    const lanUrls = lans.map(ip => `http://${ip}:3000`).join(', ') || 'http://localhost:3000';
+    console.log('[Launcher] Dashboard ready at: http://0.0.0.0:3000');
+    console.log('[Launcher] Akses LAN (PC lain): ' + lanUrls);
     console.log('[Launcher] Starting EITSS Node.js Agent...');
     spawnService('Agent', path.join(ROOT_DIR, 'agent', 'agent.js'));
   } catch (err) {

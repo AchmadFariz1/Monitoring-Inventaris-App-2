@@ -41,6 +41,14 @@ async function send(backendUrl, apiKey, payload, nodeId) {
 
     return { ok: false, status: res.status, drop: false };
   } catch (err) {
+    const code = err.code || 'UNKNOWN';
+    const msg  = err.message || err.toString();
+    console.warn('[Agent] Sender koneksi GAGAL ke ' + backendUrl + ' | code=' + code + ' | ' + msg);
+    if (code === 'ECONNREFUSED') {
+      console.warn('[Agent]   -> Pastikan backend aktif dan port 3000 terbuka di firewall server.');
+    } else if (code === 'ETIMEDOUT') {
+      console.warn('[Agent]   -> Waktu habis menghubungi ' + backendUrl + '. Periksa jaringan LAN.');
+    }
     return { ok: false, status: null, drop: false, error: err.message };
   } finally {
     clearTimeout(timeoutId);

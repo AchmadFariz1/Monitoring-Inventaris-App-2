@@ -1,18 +1,8 @@
-﻿'use strict';
+'use strict';
 
-const CACHE_NAME = 'eitss-v5';
+const CACHE_NAME = 'eitss-v8';
 const STATIC_ASSETS = [
   '/',
-  '/css/main.css',
-  '/css/devices.css',
-  '/css/events.css',
-  '/css/account.css',
-  '/js/app.js',
-  '/js/devices.js',
-  '/js/events.js',
-  '/js/account.js',
-  '/js/charts.js',
-  '/js/device-detail.js',
 ];
 
 // Install: pre-cache all static assets
@@ -58,7 +48,12 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Static assets: network-first with cache fallback
+  // JS/CSS: network-only, bypass cache entirely so latest files always load
+  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
+    return;
+  }
+
+  // Everything else: network-first with cache fallback
   event.respondWith(
     fetch(event.request)
       .then(res => {

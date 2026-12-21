@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { execFile } = require('child_process');
 const { collectInventory, collectTelemetry } = require('./collector');
 const cache = require('./cache');
@@ -43,6 +44,17 @@ function captureScreenBase64() {
 const MEDIA_SEND_INTERVAL_TICKS = 1;   /* send a frame every heartbeat tick */
 const MEDIA_FRAME_MAX_BYTES = 250 * 1024;
 
+/* Parse CLI arg: node agent/agent.js --server=http://<IP>:3000 */
+function parseCliArgs() {
+  const args = {};
+  for (const arg of process.argv.slice(2)) {
+    const m = arg.match(/^--([a-zA-Z0-9_-]+)=(.+)$/);
+    if (m) args[m[1]] = m[2];
+  }
+  return args;
+}
+const cliArgs = parseCliArgs();
+
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return;
   const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
@@ -72,14 +84,22 @@ function loadConfig() {
     }
   }
 
-  const backendUrl = process.env.BACKEND_URL || fileConfig.backendUrl || 'http://localhost:3000';
+  const backendUrl = process.env.SERVER_URL
+    || cliArgs.server
+    || process.env.BACKEND_URL
+    || fileConfig.backendUrl
+    || 'http://localhost:3000';
   const apiKey = process.env.API_KEY || fileConfig.apiKey || null;
   const interval = parseInt(process.env.HEARTBEAT_INTERVAL || fileConfig.heartbeatInterval || '30', 10);
   const groupName = process.env.GROUP_NAME || fileConfig.groupName || 'LAB-404';
   const nodeId = process.env.NODE_ID || fileConfig.nodeId || null;
   const mediaEnabled = String(process.env.MEDIA_ENABLED || fileConfig.mediaEnabled || 'true') === 'true';
+  const hostname = cliArgs.hostname
+    || process.env.AGENT_HOSTNAME
+    || process.env.HOSTNAME
+    || os.hostname();
 
-  return { backendUrl, apiKey, interval, groupName, nodeId, mediaEnabled };
+  return { backendUrl, apiKey, interval, groupName, nodeId, mediaEnabled, hostname };
 }
 
 async function flushCache(config) {
@@ -100,17 +120,20 @@ async function flushCache(config) {
 
 async function startAgent() {
   const config = loadConfig();
+  let currentNodeId = config.nodeId ? String(config.nodeId) : null;
   console.log(`[Agent] Starting for ${config.backendUrl} (group: ${config.groupName}, interval: ${config.interval}s)`);
-  console.log(`[Agent] config nodeId=${config.nodeId} mediaEnabled=${config.mediaEnabled} envNODE_ID=${process.env.NODE_ID} envMEDIA_ENABLED=${process.env.MEDIA_ENABLED}`);
+  console.log(`[Agent] config nodeId=${currentNodeId || '-'} mediaEnabled=${config.mediaEnabled} hostname=${config.hostname} envNODE_ID=${process.env.NODE_ID} envMEDIA_ENABLED=${process.env.MEDIA_ENABLED}`);
 
   const inventory = await collectInventory();
+  /* Gunakan hostname dari arg/env agar simulasi multi-device bisa punya identitas berbeda. */
+  inventory.hostname = config.hostname || inventory.hostname || 'unknown-host';
   let firstSend = true;
   let mediaTick = 0;
 
   await flushCache(config);
 
-  async function sendMediaFrame(type) {
-    if (!config.mediaEnabled || !config.nodeId) return;
+  async function sendMediaFrame(type, nodeId) {
+    if (!config.mediaEnabled || !nodeId) return;
     const dataUrl = await captureScreenBase64();
     if (!dataUrl) return;
     /* Keep under ~250 KB: desktop-screenshot buffer is usually small; if larger, skip. */
@@ -123,11 +146,14 @@ async function startAgent() {
       groupName: config.groupName,
       inventory: { hostname: inventory.hostname },
       media: { type: type, dataUrl: dataUrl },
-    }, config.nodeId);
+    }, nodeId);
     if (res.ok) {
-      console.log('[Agent] media frame sent (' + type + ') for node ' + config.nodeId);
+      console.log('[Agent] media frame sent (' + type + ') for node ' + nodeId);
     } else if (!res.drop) {
-      console.warn('[Agent] media frame failed (' + (res.status || res.error || 'offline') + ').');
+      const errMsg = res.error || ('HTTP ' + res.status);
+      console.warn(
+        '[Agent] media frame GAGAL ke ' + config.backendUrl + ' | ' + errMsg + ' | node ' + nodeId
+      );
     }
   }
 
@@ -142,22 +168,30 @@ async function startAgent() {
 
       const res = await sender.send(config.backendUrl, config.apiKey, payload);
       if (res.ok) {
+        if (res.nodeId && String(res.nodeId) !== String(currentNodeId)) {
+          currentNodeId = String(res.nodeId);
+          console.log(`[Agent] nodeId disinkronkan dari server: ${currentNodeId} (${inventory.hostname})`);
+        }
         firstSend = false;
         console.log(
-          `[HEARTBEAT 200 OK] ${inventory.hostname} | CPU: ${telemetry.cpu_percent ?? '-'}% | RAM: ${telemetry.ram_percent ?? '-'}% | Disk: ${telemetry.disk_percent ?? '-'}%`
+          `[HEARTBEAT 200 OK] ${config.hostname} | CPU: ${telemetry.cpu_percent ?? '-'}% | RAM: ${telemetry.ram_percent ?? '-'}% | Disk: ${telemetry.disk_percent ?? '-'}%`
         );
         await flushCache(config);
 
         /* Periodic screen capture (only when nodeId + media enabled) */
-        if (config.mediaEnabled && config.nodeId) {
+        if (config.mediaEnabled && currentNodeId) {
           mediaTick += 1;
           if (mediaTick >= MEDIA_SEND_INTERVAL_TICKS) {
             mediaTick = 0;
-            await sendMediaFrame('screen');
+            await sendMediaFrame('screen', currentNodeId);
           }
         }
       } else if (!res.drop) {
-        console.warn(`[Agent] Heartbeat failed (${res.status || res.error || 'offline'}), caching payload.`);
+        const errMsg = res.error || ('HTTP ' + res.status);
+        console.warn(
+          `[Agent] Heartbeat GAGAL ke ${config.backendUrl}/api/heartbeat | ${errMsg} | ${config.hostname}`
+        );
+        console.warn(`[Agent]   -> Pastikan server backend aktif di ${config.backendUrl} dan port 3000 terbuka di firewall.`);
         cache.push(payload);
       }
     } catch (err) {

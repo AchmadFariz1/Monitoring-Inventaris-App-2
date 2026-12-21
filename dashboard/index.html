@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 
 <head>
@@ -267,8 +267,9 @@
               </label>
               <button type="button" class="tb-btn tb-plain" id="btn-scroll-top">Scroll To Top</button>
               <button type="button" class="tb-btn tb-settings" id="btn-open-settings">Settings</button>
-              <button type="button" class="tb-btn tb-plain" id="btn-mesh-sync" hidden title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
               <input type="text" id="device-filter" class="tb-filter" placeholder="Filter">
+              <button type="button" class="tb-btn tb-plain" id="btn-connect-agent" title="Hubungkan Agent PC Lain">+ Connect Agent</button>
+              <button type="button" class="tb-btn tb-plain" id="btn-mesh-sync" hidden title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
             </div>
             <div class="tb-right">
               <label class="tb-label">Size
@@ -1223,6 +1224,49 @@
   <!-- Login is the full-page #login-view above (state belum login),
      toggled by app.js - no login modal anymore. -->
 
+  <!-- Connect Agent Modal (multi-PC LAN onboarding) -->
+  <div id="modal-connect-agent" class="modal-bg" style="display:none">
+    <div class="modal modal-lg connect-agent-modal">
+      <div class="modal-hd">
+        <div>
+          <h3 class="modal-title">Hubungkan Agent PC Lain</h3>
+          <span id="connect-agent-server-ip" class="st-pill st-online"></span>
+        </div>
+        <button class="modal-x" id="btn-close-connect-agent">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <div class="ca-section">
+          <div class="ca-label">Alamat Server (LAN)</div>
+          <div class="ca-ip-row">
+            <code id="connect-agent-ip">memuat...</code>
+            <button type="button" class="ca-copy-btn" onclick="copyCmd('connect-agent-ip')">Copy IP</button>
+          </div>
+          <div class="ca-hint">Pastikan PC client dan server terhubung ke Wi-Fi/LAN yang sama.</div>
+        </div>
+        <div class="ca-section">
+          <div class="ca-label">Perintah di PC Client</div>
+          <div class="ca-cmd-row">
+            <code id="connect-agent-cmd">memuat...</code>
+            <button type="button" class="ca-copy-btn" onclick="copyCmd('connect-agent-cmd')">Copy</button>
+          </div>
+          <div class="ca-hint">Jalankan di PC client (butuh node_modules agent terinstal). Ganti <code>NODE_ID</code> jika perlu unik per PC.</div>
+        </div>
+        <div class="ca-section ca-firewall">
+          <div class="ca-label">Buka Firewall Port 3000 (Server)</div>
+          <div class="ca-cmd-row">
+            <code id="connect-agent-fw">netsh advfirewall firewall add rule name="EITSS 3000" dir=in action=allow protocol=TCP localport=3000</code>
+            <button type="button" class="ca-copy-btn" onclick="copyCmd('connect-agent-fw')">Copy</button>
+          </div>
+          <div class="ca-hint">Jalankan sebagai Administrator di PC server sekali saja.</div>
+        </div>
+        <div id="connect-agent-feedback" class="device-log-feedback" style="margin-top:12px"></div>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-plain" id="btn-close-connect-agent2">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Offline banner -->
   <div id="offline-banner" class="offline-banner" style="display:none">
     &#9888; Server Offline (Mode Cache) - menampilkan data terakhir yang tersimpan
@@ -1242,8 +1286,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="/js/charts.js"></script>
   <script src="/js/devices.js"></script>
-  <script src="/js/device-detail.js"></script>
-  <script src="/js/device-detail.js"></script>
   <script src="/js/device-detail.js"></script>
   <script src="/js/events.js"></script>
   <script src="/js/account.js"></script>

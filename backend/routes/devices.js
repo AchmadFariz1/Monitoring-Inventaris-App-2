@@ -21,7 +21,7 @@ const { broadcast } = require('./stream');
 const router = express.Router();
 
 /** Seconds of silence before a node is considered offline. */
-const OFFLINE_THRESHOLD_SECONDS = 60;
+const OFFLINE_THRESHOLD_SECONDS = 90;
 
 /** Current Unix epoch in seconds. */
 const now = () => Math.floor(Date.now() / 1000);

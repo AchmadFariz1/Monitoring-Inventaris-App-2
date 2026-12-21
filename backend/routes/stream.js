@@ -9,7 +9,7 @@ const router = express.Router();
 /** Active SSE client responses. */
 const clients = new Set();
 
-const OFFLINE_THRESHOLD_SECONDS = 60;
+const OFFLINE_THRESHOLD_SECONDS = 90;
 
 function liveStatus(node) {
   const now = Math.floor(Date.now() / 1000);
