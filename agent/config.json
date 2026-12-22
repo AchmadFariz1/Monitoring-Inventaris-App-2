@@ -1,9 +1,11 @@
 ﻿{
-    "mediaEnabled":  true,
-    "apiKey":  "eae343f4-7ee3-4c57-8d11-f9bf9ff2ad43",
-    "screenInterval":  5,
-    "groupName":  "LAB-404",
-    "nodeId":  27,
-    "interval":  30,
-    "backendUrl":  "http://localhost:3000"
+  "mediaEnabled": true,
+  "remoteControlEnabled": true,
+  "apiKey": "eae343f4-7ee3-4c57-8d11-f9bf9ff2ad43",
+  "screenInterval": 3,
+  "maxWidth": 1024,
+  "groupName": "LAB-404",
+  "nodeId": 27,
+  "interval": 30,
+  "backendUrl": "http://localhost:3000"
 }

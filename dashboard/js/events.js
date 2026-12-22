@@ -2,6 +2,9 @@
   'use strict';
 
   var currentEvents = [];
+  var eventsRequestId = 0;
+  var eventsRequestController = null;
+  var initialized = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -32,9 +35,16 @@
     var el = document.getElementById('events-timeline-list');
     if (!el) return;
 
-    fetch('/api/events?type=' + encodeURIComponent(type) + '&limit=' + encodeURIComponent(limit))
+    eventsRequestId += 1;
+    var requestId = eventsRequestId;
+    if (eventsRequestController) eventsRequestController.abort();
+    eventsRequestController = window.AbortController ? new AbortController() : null;
+    var controller = eventsRequestController;
+    fetch('/api/events?type=' + encodeURIComponent(type) + '&limit=' + encodeURIComponent(limit),
+      controller ? { signal: controller.signal } : undefined)
       .then(function (r) { if (r.status === 401) return null; return r.json(); })
       .then(function (data) {
+        if (requestId !== eventsRequestId) return;
         if (!data || !data.success) return;
         currentEvents = data.events || [];
         if (!currentEvents.length) {
@@ -44,7 +54,8 @@
         try { localStorage.setItem('eitss_events', JSON.stringify(currentEvents)); } catch (e) {}
         renderEvents(currentEvents, el);
       })
-      .catch(function () {
+      .catch(function (error) {
+        if (requestId !== eventsRequestId || (error && error.name === 'AbortError')) return;
         try {
           var s = localStorage.getItem('eitss_events');
           if (s) {
@@ -195,6 +206,8 @@
 
   window.EitssEvents = {
     init: function () {
+      if (initialized) return;
+      initialized = true;
       var tf = document.getElementById('events-type-filter');
       var lf = document.getElementById('events-limit-filter');
       tf && tf.addEventListener('change', loadEvents);
@@ -231,5 +244,10 @@
       runBtn && runBtn.addEventListener('click', runReport);
     },
     loadEvents: loadEvents,
+    cancelPendingLoad: function () {
+      eventsRequestId += 1;
+      if (eventsRequestController) eventsRequestController.abort();
+      eventsRequestController = null;
+    },
   };
 })();

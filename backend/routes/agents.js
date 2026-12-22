@@ -6,9 +6,29 @@ const db = require('../db');
 const authSession = require('../middleware/authSession');
 const authApiKey = require('../middleware/authApiKey');
 const { detectAnomalies } = require('../services/anomaly');
+const { setCapabilities, getCapabilities } = require('../services/agentCapabilities');
+const { ingestFrame } = require('../services/frameIngest');
+const { waitForCommands } = require('../services/remoteControl');
 const { broadcast } = require('./stream');
 
 const router = express.Router();
+
+function serializeDetails(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    try { return JSON.stringify(JSON.parse(raw)); } catch { return null; }
+  }
+  if (typeof raw === 'object') {
+    try { return JSON.stringify(raw); } catch { return null; }
+  }
+  return null;
+}
+
+function parseDetails(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(raw); } catch { return null; }
+}
 
 /**
  * POST /api/agent/register
@@ -37,8 +57,10 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
     const inventory = body.inventory || {};
     const telemetry = body.telemetry || {};
     const hostname = inventory.hostname || body.hostname;
+    const detailsJson = serializeDetails(inventory.details || body.details);
     const ip = req.ip || req.connection.remoteAddress || req.socket.remoteAddress || 'unknown';
     const isLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip.startsWith('::ffff:127.');
+    const resolvedIp = inventory.ip_address || (isLocal ? null : ip);
 
     if (!hostname) {
       return res.status(400).json({
@@ -69,8 +91,8 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
         `INSERT INTO nodes
           (group_id, hostname, os_name, os_platform, architecture,
            cpu_model, cpu_cores, cpu_clock, total_ram, total_disk,
-           ip_address, mac_address, api_key_id, last_seen, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'online')`,
+           ip_address, mac_address, details, api_key_id, last_seen, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'online')`,
         [
           group.id,
           hostname,
@@ -82,8 +104,9 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
           inventory.cpu_clock || null,
           inventory.total_ram || null,
           inventory.total_disk || null,
-          inventory.ip_address || ip,
+          resolvedIp,
           inventory.mac_address || null,
+          detailsJson,
           req.apiKey.id,
           now,
         ]
@@ -120,6 +143,7 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
           total_disk = COALESCE(?, total_disk),
           ip_address = COALESCE(?, ip_address),
           mac_address = COALESCE(?, mac_address),
+          details = COALESCE(?, details),
           api_key_id = ?,
           last_seen = ?,
           status = 'online'
@@ -133,8 +157,9 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
           inventory.cpu_clock || null,
           inventory.total_ram || null,
           inventory.total_disk || null,
-          inventory.ip_address || ip,
+          resolvedIp,
           inventory.mac_address || null,
+          detailsJson,
           req.apiKey.id,
           now,
           node.id,
@@ -161,6 +186,10 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
 
       node = db.get('SELECT * FROM nodes WHERE id = ?', [node.id]);
     }
+
+    // Capability flags are overwritten on every heartbeat. Nodes that do not
+    // report capabilities (e.g. lab simulator) therefore stay non-remote.
+    const capabilities = setCapabilities(node.id, body.capabilities || {});
 
     // Store telemetry
     const cpuPct = telemetry.cpu_percent ?? null;
@@ -189,6 +218,7 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
     // Broadcast real-time update to dashboard SSE clients
     broadcast('node_update', {
       ...node,
+      details: parseDetails(node.details),
       group_name: nodeGroup ? nodeGroup.name : groupName,
       status: 'online',
       cpu_percent: cpuPct,
@@ -197,13 +227,87 @@ router.post('/api/heartbeat', authApiKey, async (req, res) => {
       battery_percent: batteryPct,
       uptime,
       recorded_at: now,
+      media_enabled: capabilities.mediaEnabled,
+      remote_control_enabled: capabilities.remoteControlEnabled,
     });
 
-    res.json({ success: true, nodeId: node.id, status: 'online' });
+    res.json({
+      success: true,
+      nodeId: node.id,
+      status: 'online',
+      capabilities: {
+        mediaEnabled: capabilities.mediaEnabled,
+        remoteControlEnabled: capabilities.remoteControlEnabled,
+      },
+    });
   } catch (err) {
     console.error('[Heartbeat] Error:', err);
     res.status(500).json({ success: false, message: 'Internal server error' });
   }
+});
+
+/**
+ * GET /api/agents/remote-commands?nodeId=..&wait=20000
+ * Long-poll next queued mouse/keyboard commands for a real agent node.
+ */
+router.get('/api/agents/remote-commands', authApiKey, async (req, res) => {
+  const nodeId = Number.parseInt(req.query.nodeId || req.query.node_id, 10);
+  if (!Number.isInteger(nodeId) || nodeId <= 0) {
+    return res.status(400).json({ success: false, message: 'Query nodeId wajib berupa angka positif.' });
+  }
+  const node = db.get('SELECT id FROM nodes WHERE id = ?', [nodeId]);
+  if (!node) {
+    return res.status(404).json({ success: false, message: 'Node not found' });
+  }
+
+  const caps = getCapabilities(node.id);
+  if (!caps || !caps.remoteControlEnabled) {
+    return res.json({
+      success: true,
+      commands: [],
+      remoteControlEnabled: false,
+      retryAfterMs: 5000,
+    });
+  }
+
+  const requestedWait = Number.parseInt(req.query.wait, 10);
+  const waitMs = Number.isFinite(requestedWait) ? requestedWait : 20000;
+  const waiter = waitForCommands(node.id, waitMs);
+  const onClose = () => waiter.cancel();
+  res.on('close', onClose);
+
+  try {
+    const commands = await waiter.promise;
+    if (res.writableEnded || req.destroyed) return;
+    res.json({ success: true, commands, remoteControlEnabled: true });
+  } catch (err) {
+    if (!res.writableEnded) {
+      res.status(500).json({ success: false, message: 'Gagal mengambil antrean remote.' });
+    }
+  } finally {
+    res.removeListener('close', onClose);
+  }
+});
+
+/**
+ * POST /api/agents/:id/frame
+ * API-key alias for agents that send screen/camera frames to their node.
+ */
+router.post('/api/agents/:id/frame', authApiKey, (req, res) => {
+  const node = db.get('SELECT id, hostname FROM nodes WHERE id = ?', [req.params.id]);
+  if (!node) {
+    return res.status(404).json({ success: false, message: 'Node not found' });
+  }
+  const body = req.body || {};
+  const media = body.media || body;
+  const caps = getCapabilities(node.id);
+  const result = ingestFrame(node, media, 'agent', {
+    remoteControlEnabled: !!(caps && caps.remoteControlEnabled),
+  });
+  if (!result.ok) {
+    return res.status(result.status).json({ success: false, message: result.message });
+  }
+  res.json({ success: true, message: 'Frame tersimpan.', type: result.type });
 });
 
 module.exports = router;

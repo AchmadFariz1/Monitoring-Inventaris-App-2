@@ -41,7 +41,14 @@ node agent/agent.js
 
 ### Opsi C: Via argumen CLI (prioritas tertinggi)
 ```bash
-node agent/agent.js --server=http://<IP_SERVER>:3000
+node agent/agent.js --server=http://<IP_SERVER>:3000 --name=404-01 --group=LAB-404
+```
+
+Untuk stream layar + remote control (Windows):
+```powershell
+$env:MEDIA_ENABLED="true"
+$env:REMOTE_CONTROL_ENABLED="true"
+node agent/agent.js --server=http://<IP_SERVER>:3000 --name=404-01 --group=LAB-404 --screen-interval=3
 ```
 
 ## 4. Jalankan agent
@@ -68,3 +75,5 @@ Buka `http://<IP_SERVER>:3000` dari browser, login, dan pastikan perangkat baru 
 - Pastikan backend sudah dijalankan dengan listen di `0.0.0.0` (default setelah perubahan ini).
 - `NODE_ID` harus unik per perangkat. Jika belum terdaftar di backend, agent akan muncul sebagai node baru saat heartbeat pertama kali diterima.
 - Jika `NODE_ID` diatur ke node yang sudah ada (misal `27`), data akan ditimpa ke node tersebut. Gunakan ID yang berbeda untuk setiap PC.
+- `MEDIA_ENABLED` dan `REMOTE_CONTROL_ENABLED` dikirim sebagai capability di heartbeat. Node simulasi tidak mengirim capability ini, sehingga remote control hanya aktif untuk agen nyata.
+- Frame layar di-rescale lalu disimpan sebagai JPEG (default lebar maks 1024px) dan dikirim tiap `SCREEN_INTERVAL` detik. Remote control memakai PowerShell + `user32.dll` (khusus Windows, tanpa dependensi npm tambahan).

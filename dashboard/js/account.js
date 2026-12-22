@@ -2,6 +2,7 @@
 'use strict';
 
 var currentTheme='light';
+var accountInitialized=false;
 
 function applyTheme(t){
   currentTheme=t==='dark'?'dark':'light';
@@ -9,6 +10,22 @@ function applyTheme(t){
 }
 
 function q(id){return document.getElementById(id);}
+
+function safeAvatarUrl(value){
+  if(typeof value!=='string')return '';
+  return /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(value)||/^https:\/\//i.test(value)?value:'';
+}
+
+function setAvatarPreview(container,url){
+  if(!container||!url)return;
+  var image=container.querySelector('img');
+  if(!image){image=document.createElement('img');container.replaceChildren(image);}
+  image.src=url;
+  image.alt='Avatar akun';
+  image.style.width='100%';
+  image.style.height='100%';
+  image.style.objectFit='cover';
+}
 
 function esc(s){
   return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -65,6 +82,7 @@ function loadGroups(){
       card.setAttribute('role','button');
       card.tabIndex=0;
       card.title='Buka detail grup '+g.name;
+      card.setAttribute('aria-label','Buka detail grup '+g.name);
       card.innerHTML=
         '<div class="dg-icon">'+GROUP_ICON_SVG+'</div>'+
         '<div>'+
@@ -189,7 +207,19 @@ function wireLinks(){
     .then(function(r){return r.json();}).then(function(d){
       if(!d.success)return;
       var out=q('token-output-global');
-      if(out){out.style.display='block';out.innerHTML='<strong>API Key (simpan sekarang, tidak tampil lagi):</strong><br><code style="font-size:12px;word-break:break-all">'+d.token+'</code>';}
+      if(out){
+        out.replaceChildren();
+        var label=document.createElement('strong');
+        label.textContent='API Key (simpan sekarang, tidak tampil lagi):';
+        var code=document.createElement('code');
+        code.textContent=String(d.token||'');
+        code.style.fontSize='12px';
+        code.style.wordBreak='break-all';
+        out.appendChild(label);
+        out.appendChild(document.createElement('br'));
+        out.appendChild(code);
+        out.style.display='block';
+      }
     });
   });
 
@@ -211,6 +241,8 @@ function wireLinks(){
 
 window.EitssAccount={
   init:function(){
+    if(accountInitialized)return;
+    accountInitialized=true;
     wireLinks();
 
     /* Avatar upload */
@@ -218,9 +250,10 @@ window.EitssAccount={
       var file=e.target.files&&e.target.files[0];if(!file)return;
       var reader=new FileReader();
       reader.onload=function(){
-        var url=reader.result;
+        var url=safeAvatarUrl(reader.result);
+        if(!url){showToast('Pilih gambar PNG, JPEG, WebP, atau GIF.');return;}
         fetch('/api/account/avatar',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar_url:url})});
-        var ap=q('account-avatar-preview');if(ap)ap.innerHTML='<img src="'+url+'" style="width:100%;height:100%;object-fit:cover">';
+        setAvatarPreview(q('account-avatar-preview'),url);
         var na=q('nav-avatar');if(na){na.src=url;na.style.display='inline-block';}
         var nf=q('nav-avatar-fallback');if(nf)nf.style.display='none';
       };

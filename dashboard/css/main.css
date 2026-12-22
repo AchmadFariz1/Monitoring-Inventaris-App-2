@@ -13,10 +13,17 @@
   --bdr:   #e0e0e0;
   --sh:    0 1px 4px rgba(0,0,0,.10);
   --shm:   0 4px 18px rgba(0,0,0,.14);
+  --device-card-min-width: 220px;
+  --status-online-text: #166534;
+  --status-offline-text: #991b1b;
+  --status-online-live: #4ade80;
+  --status-offline-live: #ffffff;
 }
 body.dark-mode{
   --bg:#111827; --bg2:#1f2937; --text:#f3f4f6;
   --muted:#9ca3af; --bdr:#374151;
+  --status-online-text:#86efac;
+  --status-offline-text:#fca5a5;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{

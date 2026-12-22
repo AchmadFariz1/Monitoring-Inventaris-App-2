@@ -220,6 +220,7 @@
 .grp-cards {
   padding: 6px 2px 8px 2px;
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--device-card-min-width, 220px)), 1fr));
   gap: 6px;
   background: #ffffff;
 }
@@ -249,25 +250,10 @@
 .grp-block.collapsed .grp-cards { display: none; }
 .grp-block.collapsed .grp-row { border-bottom: none; }
 
-/* ── Grid sizes (4 columns default on Medium) ───────── */
-.devices-container.size-small .grp-cards  { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.devices-container.size-medium .grp-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.devices-container.size-large .grp-cards  { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-@media (max-width: 1100px) {
-  .devices-container.size-small .grp-cards,
-  .devices-container.size-medium .grp-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 780px) {
-  .devices-container.size-small .grp-cards,
-  .devices-container.size-medium .grp-cards,
-  .devices-container.size-large .grp-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 500px) {
-  .devices-container.size-small .grp-cards,
-  .devices-container.size-medium .grp-cards,
-  .devices-container.size-large .grp-cards { grid-template-columns: 1fr; }
-}
+/* Responsive card widths adapt to available space on laptops and mobile. */
+.devices-container.size-small  { --device-card-min-width: 180px; }
+.devices-container.size-medium { --device-card-min-width: 220px; }
+.devices-container.size-large  { --device-card-min-width: 300px; }
 
 .devices-container.size-small .node-card  { height: 140px; }
 .devices-container.size-medium .node-card { height: 175px; }
@@ -292,7 +278,8 @@
 }
 
 .node-card.disconnected {
-  opacity: 0.65;
+  opacity: 1;
+  border-color: var(--status-offline-text, #991b1b);
 }
 
 /* Card Header */
@@ -340,6 +327,13 @@
 .nc-dot.online  { background: #22c55e; }
 .nc-dot.offline { background: #9ca3af; }
 
+.nc-state-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .nc-mc-badge {
   font-size: 9px;
   font-weight: 700;
@@ -363,10 +357,12 @@
   overflow: hidden;
 }
 
+.nc-screen > [hidden] { display: none !important; }
+
 .nc-disconnected-txt {
-  color: #ffffff;
+  color: var(--status-offline-live, #ffffff);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .nc-live-top {
@@ -375,7 +371,19 @@
   align-items: center;
   font-family: Consolas, 'Courier New', monospace;
   font-size: 11px;
-  color: #4ade80;
+  color: var(--status-online-live, #4ade80);
+}
+
+.nc-live-status { font-weight: 700; }
+
+.nc-list-status.online {
+  color: var(--status-online-text, #166534);
+  font-weight: 700;
+}
+
+.nc-list-status.offline {
+  color: var(--status-offline-text, #991b1b);
+  font-weight: 700;
 }
 
 .nc-live-info {
@@ -923,6 +931,24 @@ body.dark-mode #camera-share-video { border-color: #374151; }
   transition: opacity 0.08s ease-in-out;
 }
 
+.nc-sim-placeholder {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #0b1220;
+}
+
+.nc-sim-placeholder[hidden] { display: none; }
+
+.nc-sim-placeholder svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* ── View toggle: screen button always enabled ───────── */
 .nc-view-btn.disabled {
   opacity: 0.45;
@@ -1113,7 +1139,17 @@ body.dark-mode .device-detail-view { background: #111827; }
   gap: 12px; color: #888;
 }
 .dd-screen-waiting-overlay span { font-size: 13px; color: #aaa; }
-.dd-screen-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dd-screen-area.remote-active {
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dd-screen-area.remote-active:focus {
+  outline: 2px solid #38bdf8;
+  outline-offset: -2px;
+}
+.dd-screen-img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
+.dd-sim-canvas { width: 100%; height: 100%; display: block; }
 .dd-screen-tools-bar {
   background: #1e1e1e; padding: 6px 10px;
   display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;

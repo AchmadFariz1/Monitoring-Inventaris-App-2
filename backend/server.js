@@ -29,6 +29,9 @@ const db = require('./db');
 const { runSeeder } = require('./services/seeder');
 const { startBackgroundSync } = require('./services/meshcentralService');
 const { setStreamBroadcast, clearNodeAnomalies } = require('./services/anomaly');
+const { clearCapabilities } = require('./services/agentCapabilities');
+const { clearNodeCommands } = require('./services/remoteControl');
+const { clearFrame } = require('./services/mediaCache');
 
 const authRoutes = require('./routes/auth');
 const agentsRoutes = require('./routes/agents');
@@ -158,6 +161,9 @@ function startOfflineMonitor() {
       for (const node of staleNodes) {
         db.run("UPDATE nodes SET status = 'offline' WHERE id = ?", [node.id]);
         clearNodeAnomalies(node.id);
+        clearCapabilities(node.id);
+        clearNodeCommands(node.id);
+        clearFrame(node.id);
         db.run(
           'INSERT INTO events (event_type, node_id, group_id, description, created_at) VALUES (?, ?, ?, ?, ?)',
           [

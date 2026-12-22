@@ -17,15 +17,22 @@ const MAX_AGE_SECONDS = 60;
  * @param {string} dataUrl  data:image/jpeg;base64,...
  * @param {string} type     'screen' | 'camera'
  * @param {string} source   'agent' | 'browser'
+ * @param {{width?:number|null, height?:number|null, remoteControlEnabled?:boolean}} [meta]
  */
-function setFrame(deviceId, dataUrl, type, source) {
+function setFrame(deviceId, dataUrl, type, source, meta) {
   const key = String(deviceId);
-  frames.set(key, {
+  const opts = meta && typeof meta === 'object' ? meta : {};
+  const frame = {
     dataUrl,
     type,
     source,
+    width: opts.width == null ? null : opts.width,
+    height: opts.height == null ? null : opts.height,
+    remoteControlEnabled: opts.remoteControlEnabled === true,
     updatedAt: Date.now(),
-  });
+  };
+  frames.set(key, frame);
+  return frame;
 }
 
 /**

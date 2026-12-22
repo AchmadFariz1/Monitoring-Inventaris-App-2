@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS nodes (
   total_disk INTEGER,
   ip_address TEXT,
   mac_address TEXT,
+  details TEXT,
   api_key_id INTEGER,
   last_seen INTEGER,
   status TEXT DEFAULT 'offline',
@@ -150,6 +151,9 @@ async function initDb() {
   }
   if (!existingCols.has('source')) {
     db.exec("ALTER TABLE nodes ADD COLUMN source TEXT DEFAULT 'agent'");
+  }
+  if (!existingCols.has('details')) {
+    db.exec('ALTER TABLE nodes ADD COLUMN details TEXT');
   }
 
   persist();

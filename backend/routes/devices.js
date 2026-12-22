@@ -15,8 +15,10 @@ const authSession = require('../middleware/authSession');
 const authApiKey = require('../middleware/authApiKey');
 const requireRole = require('../middleware/requireRole');
 const meshService = require('../services/meshcentralService');
-const { setFrame, getFrame, clearFrame } = require('../services/mediaCache');
-const { broadcast } = require('./stream');
+const { getFrame } = require('../services/mediaCache');
+const { ingestFrame } = require('../services/frameIngest');
+const { getCapabilities, decorate } = require('../services/agentCapabilities');
+const { enqueueCommand } = require('../services/remoteControl');
 
 const router = express.Router();
 
@@ -39,6 +41,11 @@ function liveStatus(node) {
     ? 'online'
     : 'offline';
 }
+function parseDetails(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(raw); } catch { return null; }
+}
 function requireSameOrigin(req, res, next) {
   const origin = req.get('origin');
   if (!origin) return res.status(403).json({ success: false, message: 'Origin request tidak valid.' });
@@ -48,6 +55,51 @@ function requireSameOrigin(req, res, next) {
     return res.status(403).json({ success: false, message: 'Origin request tidak valid.' });
   }
   next();
+}
+
+const REMOTE_ACTIONS = new Set(['mouse_move', 'mouse_down', 'mouse_up', 'scroll', 'key']);
+
+function normalizedCoord(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(1, n));
+}
+
+function buildRemoteCommand(body) {
+  const input = body && typeof body === 'object' ? body : {};
+  const action = String(input.action || '');
+  if (!REMOTE_ACTIONS.has(action)) {
+    return { error: 'Action remote tidak didukung.' };
+  }
+  const command = { action };
+  if (action === 'key') {
+    const key = input.key == null ? '' : String(input.key).slice(0, 48);
+    const code = input.code == null ? '' : String(input.code).slice(0, 48);
+    if (!key && !code) return { error: 'Field key wajib diisi.' };
+    command.key = key;
+    command.code = code;
+    command.ctrl = input.ctrl === true;
+    command.alt = input.alt === true;
+    command.shift = input.shift === true;
+    command.meta = input.meta === true;
+    return { command };
+  }
+
+  const x = normalizedCoord(input.x);
+  const y = normalizedCoord(input.y);
+  if (x == null || y == null) return { error: 'Koordinat x dan y tidak valid.' };
+  command.x = x;
+  command.y = y;
+
+  if (action === 'mouse_down' || action === 'mouse_up') {
+    const button = String(input.button || 'left').toLowerCase();
+    command.button = button === 'right' || button === 'middle' ? button : 'left';
+  } else if (action === 'scroll') {
+    const delta = Number(input.delta);
+    if (!Number.isFinite(delta)) return { error: 'Field delta scroll tidak valid.' };
+    command.delta = Math.max(-2400, Math.min(2400, Math.round(delta)));
+  }
+  return { command };
 }
 
 
@@ -64,7 +116,11 @@ router.get('/api/devices', authSession, (req, res) => {
     []
   );
 
-  const enriched = nodes.map(node => ({ ...node, status: liveStatus(node) }));
+  const enriched = nodes.map(node => decorate({
+    ...node,
+    details: parseDetails(node.details),
+    status: liveStatus(node),
+  }));
 
   res.json({ success: true, nodes: enriched });
 });
@@ -174,51 +230,15 @@ router.post('/api/devices/:id/media', async (req, res) => {
     return res.status(404).json({ success: false, message: 'Node not found' });
   }
 
-  const { media } = req.body || {};
-  const dataUrl = media && media.dataUrl;
-  const type = media && media.type;
-  if (!dataUrl || !/^data:image\/jpeg;base64,/i.test(dataUrl)) {
-    return res.status(400).json({
-      success: false,
-      message: 'Field dataUrl wajib berupa data:image/jpeg;base64,...',
-    });
-  }
-  if (type !== 'screen' && type !== 'camera') {
-    return res.status(400).json({
-      success: false,
-      message: "Field type harus 'screen' atau 'camera'.",
-    });
+  const caps = getCapabilities(node.id);
+  const result = ingestFrame(node, (req.body || {}).media, req.apiKey ? 'agent' : 'browser', {
+    remoteControlEnabled: !!(caps && caps.remoteControlEnabled),
+  });
+  if (!result.ok) {
+    return res.status(result.status).json({ success: false, message: result.message });
   }
 
-  const maxSizeBytes = 400 * 1024;
-  const base64Len = dataUrl.split(',')[1].length;
-  const approxBytes = Math.round((base64Len * 3) / 4);
-  if (approxBytes > maxSizeBytes) {
-    return res.status(413).json({
-      success: false,
-      message: 'Frame terlalu besar (maks 400 KB). Kompresi ulang sebelum mengirim.',
-    });
-  }
-
-  setFrame(node.id, dataUrl, type, req.apiKey ? 'agent' : 'browser');
-
-  const fullNode = db.get(
-    'SELECT n.*, g.name AS group_name FROM nodes n LEFT JOIN groups g ON n.group_id = g.id WHERE n.id = ?',
-    [node.id]
-  );
-  fullNode.status = liveStatus(fullNode);
-  if (broadcast) {
-    broadcast('media_frame', {
-      deviceId: node.id,
-      hostname: node.hostname,
-      type,
-      dataUrl,
-      updatedAt: Math.floor(Date.now() / 1000),
-    });
-    broadcast('node_update', fullNode);
-  }
-
-  res.json({ success: true, message: 'Frame tersimpan.', type });
+  res.json({ success: true, message: 'Frame tersimpan.', type: result.type });
 });
 
 // ---------------------------------------------------------------------------
@@ -230,11 +250,77 @@ router.get('/api/devices/:id/media', authSession, (req, res) => {
   if (!node) {
     return res.status(404).json({ success: false, message: 'Node not found' });
   }
+  const caps = getCapabilities(node.id);
+  const remoteControlEnabled = !!(caps && caps.remoteControlEnabled);
   const frame = getFrame(node.id);
   if (!frame) {
-    return res.json({ success: true, frame: null });
+    return res.json({
+      success: true,
+      frame: null,
+      media_enabled: !!(caps && caps.mediaEnabled),
+      remote_control_enabled: remoteControlEnabled,
+    });
   }
-  res.json({ success: true, frame });
+  const publicFrame = {
+    ...frame,
+    updatedAt: Math.floor(frame.updatedAt / 1000),
+  };
+  res.json({
+    success: true,
+    frame: publicFrame,
+    media_enabled: !!(caps && caps.mediaEnabled),
+    remote_control_enabled: remoteControlEnabled,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/devices/:id/remote-input
+// Enqueue one browser mouse/keyboard input for a real agent node.
+// Requires an admin session, same-origin request, and remote capability.
+// ---------------------------------------------------------------------------
+router.post('/api/devices/:id/remote-input', authSession, requireRole('admin'), requireSameOrigin, (req, res) => {
+  const node = db.get(
+    `SELECT n.*, g.rights AS group_rights, g.name AS group_name
+     FROM nodes n
+     LEFT JOIN groups g ON n.group_id = g.id
+     WHERE n.id = ?`,
+    [req.params.id]
+  );
+  if (!node) {
+    return res.status(404).json({ success: false, message: 'Node not found' });
+  }
+
+  const rights = String(node.group_rights || '').toLowerCase();
+  if (rights.includes('read only') || rights === 'none') {
+    return res.status(403).json({
+      success: false,
+      message: 'Akses ditolak: Anda tidak memiliki izin remote control pada grup ini.',
+    });
+  }
+
+  const caps = getCapabilities(node.id);
+  if (!caps || !caps.remoteControlEnabled) {
+    return res.status(409).json({
+      success: false,
+      message: 'Remote control belum diaktifkan pada agen target.',
+    });
+  }
+  if (liveStatus(node) !== 'online') {
+    return res.status(409).json({ success: false, message: 'Perangkat target sedang offline.' });
+  }
+
+  const built = buildRemoteCommand(req.body);
+  if (built.error) {
+    return res.status(400).json({ success: false, message: built.error });
+  }
+  const queued = enqueueCommand(node.id, built.command);
+  if (!queued.ok) {
+    return res.status(429).json({
+      success: false,
+      message: 'Antrean input remote penuh. Coba lagi sebentar.',
+    });
+  }
+  res.status(202).json({ success: true, queued: true, commandId: queued.commandId });
 });
 
 
@@ -256,6 +342,7 @@ router.get('/api/devices/:id', authSession, (req, res) => {
   }
 
   node.status = liveStatus(node);
+  node.details = parseDetails(node.details);
 
   // Fetch last 20 records newest-first, then reverse for chronological order.
   const telemetry = db.all(
@@ -263,7 +350,7 @@ router.get('/api/devices/:id', authSession, (req, res) => {
     [req.params.id]
   );
 
-  res.json({ success: true, node, telemetry: telemetry.reverse() });
+  res.json({ success: true, node: decorate(node), telemetry: telemetry.reverse() });
 });
 
 // ---------------------------------------------------------------------------

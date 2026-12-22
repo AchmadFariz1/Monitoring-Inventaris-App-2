@@ -17,6 +17,8 @@
   var activeGroupName = null;
   var logNode = null;       // device whose history is shown in #modal-device-log
   var logEvents = [];
+  var devicesLoadController = null;
+  var devicesInitialized = false;
 
   /* â”€â”€ live media (screen / camera) state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   var mediaFrames = {};     // { [deviceId]: { dataUrl, type, updatedAt, source } }
@@ -24,9 +26,18 @@
   var cameraStreams = {};   // { [deviceId]: MediaStream }
   var cameraIntervals = {}; // { [deviceId]: intervalId }
   var CAMERA_SEND_INTERVAL_MS = 3000;
+  var REAL_FRAME_FRESH_MS = 15000;
 
   /* â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function q(id) { return document.getElementById(id); }
+
+  function setDeviceMessage(container, message, className) {
+    if (!container) return;
+    var item = document.createElement('div');
+    item.className = className || 'ph-loading';
+    item.textContent = message;
+    container.replaceChildren(item);
+  }
 
   function escHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -44,13 +55,24 @@
   }
 
   /* ── SSE: live media frames ────────────────────────────── */
+  function frameTimestampMs(updatedAt) {
+    var ts = Number(updatedAt);
+    if (!Number.isFinite(ts) || ts <= 0) return 0;
+    /* Accept epoch seconds or milliseconds defensively. */
+    return ts < 1e12 ? ts * 1000 : ts;
+  }
+
+  function isFreshFrame(frame) {
+    if (!frame || !isSafeFrameUrl(frame.dataUrl)) return false;
+    var updatedAt = Number(frame.updatedAt) || 0;
+    if (updatedAt <= 0) return false;
+    return (Date.now() - updatedAt) <= REAL_FRAME_FRESH_MS;
+  }
+
   function onMediaFrameReceived(deviceId) {
     var frame = mediaFrames[deviceId];
-    if (!frame || !frame.dataUrl) return;
-    var imgEl = document.getElementById('nc-screen-img-' + deviceId);
-    if (imgEl) {
-      imgEl.src = frame.dataUrl;
-    }
+    if (!frame || !isSafeFrameUrl(frame.dataUrl)) return;
+    syncNodeCardById(currentNode(deviceId));
   }
 
   function pollScreenFrame(deviceId) {
@@ -58,55 +80,28 @@
     fetch('/api/devices/' + encodeURIComponent(deviceId) + '/media')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (d && d.success && d.frame && d.frame.dataUrl) {
+        if (!d || !d.success) return;
+        var node = currentNode(deviceId);
+        if (node) {
+          if (typeof d.media_enabled === 'boolean') node.media_enabled = d.media_enabled;
+          if (typeof d.remote_control_enabled === 'boolean') node.remote_control_enabled = d.remote_control_enabled;
+        }
+        if (d.frame && d.frame.dataUrl) {
           mediaFrames[deviceId] = {
             dataUrl: d.frame.dataUrl,
             type: d.frame.type || 'screen',
-            updatedAt: d.frame.updatedAt ? d.frame.updatedAt * 1000 : Date.now(),
+            updatedAt: frameTimestampMs(d.frame.updatedAt) || Date.now(),
             source: d.frame.source || 'agent',
+            width: d.frame.width == null ? null : d.frame.width,
+            height: d.frame.height == null ? null : d.frame.height,
+            remoteControlEnabled: d.frame.remoteControlEnabled === true || d.remote_control_enabled === true,
           };
-          renderDevices();
+          onMediaFrameReceived(deviceId);
         }
       })
       .catch(function (err) {
         console.warn('[Devices] pollScreenFrame error:', err);
       });
-  }
-
-  function setupMediaSSE() {
-    if (!window.EventSource) return;
-    if (window._mediaSse) return;
-    var sse = new EventSource('/api/stream');
-    window._mediaSse = sse;
-    sse.addEventListener('media_frame', function (ev) {
-      try {
-        var d = JSON.parse(ev.data);
-        if (d && d.deviceId) {
-          mediaFrames[d.deviceId] = {
-            dataUrl: d.dataUrl,
-            type: d.type,
-            updatedAt: d.updatedAt ? d.updatedAt * 1000 : Date.now(),
-            source: d.source || 'agent',
-          };
-          /* Update img directly — no full re-render, no flicker */
-          onMediaFrameReceived(d.deviceId);
-          if (window.EitssDeviceDetail) window.EitssDeviceDetail.onSseMediaFrame(d.deviceId, d.dataUrl);
-          /* Only do a full re-render if this device is in screen mode and
-             we just got the FIRST frame (card may still show waiting state) */
-          var imgEl = document.getElementById('nc-screen-img-' + d.deviceId);
-          var waitEl = document.getElementById('nc-screen-wait-' + d.deviceId);
-          if (waitEl || !imgEl) {
-            renderDevices();
-          }
-        }
-      } catch (e) {
-        console.error('[Devices] media_frame parse error', e);
-      }
-    });
-    sse.onerror = function () {
-      sse.close();
-      window._mediaSse = null;
-    };
   }
 
   function osIconSvg(platform, osName) {
@@ -156,6 +151,323 @@
   }
 
   /* â”€â”€ render main devices view â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  function isSafeFrameUrl(value) {
+    return typeof value === 'string' && /^data:image\/jpeg;base64,/i.test(value);
+  }
+
+  function isSimulatedLabNode(node) {
+    if (!node) return false;
+    if (String(node.group_name || '').trim().toUpperCase() !== 'LAB-404') return false;
+    var hostname = String(node.hostname || '').trim().toLowerCase();
+    return /^404-(0[1-9]|1[0-9]|20)$/.test(hostname) || hostname === 'lab-04-ms-7d45';
+  }
+
+  function simPctText(value) {
+    if (value === null || value === undefined || value === '' || isNaN(Number(value))) return '-';
+    return Math.round(Number(value)) + '%';
+  }
+
+  function simDesktopSvg(node) {
+    var hostname = escHtml(node.hostname || 'SIMULASI');
+    var ip = escHtml(node.ip_address || '-');
+    var metrics = escHtml('CPU ' + simPctText(node.cpu_percent) + '  RAM ' + simPctText(node.ram_percent) + '  DSK ' + simPctText(node.disk_percent));
+    var osLower = String(node.os_platform || '') + ' ' + String(node.os_name || '');
+    var isLinux = /linux|ubuntu/i.test(osLower);
+    var gid = 'ncSimBg' + String(node.id == null ? 'x' : node.id).replace(/[^a-zA-Z0-9_-]/g, '');
+
+    if (isLinux) {
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Desktop simulasi Ubuntu ' + hostname + '">' +
+        '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c001e"/><stop offset="0.55" stop-color="#5e2750"/><stop offset="1" stop-color="#1a0814"/></linearGradient></defs>' +
+        '<rect width="320" height="180" fill="url(#' + gid + ')"/>' +
+        '<rect width="320" height="18" fill="#140912" opacity="0.92"/>' +
+        '<text x="8" y="12" fill="#f2e9f0" font-size="8" font-family="Segoe UI,Arial,sans-serif">Activities</text>' +
+        '<text x="160" y="12" text-anchor="middle" fill="#f2e9f0" font-size="8" font-family="Segoe UI,Arial,sans-serif">Ubuntu 26.04.1 LTS</text>' +
+        '<text x="312" y="12" text-anchor="end" fill="#f2e9f0" font-size="8" font-family="Consolas,monospace">11:58</text>' +
+        '<rect y="18" width="26" height="142" fill="#120811" opacity="0.88"/>' +
+        '<rect x="6" y="26" width="14" height="14" rx="3" fill="#e95420"/><circle cx="13" cy="33" r="4" fill="none" stroke="#ffffff" stroke-width="1.5"/>' +
+        '<rect x="7" y="50" width="12" height="12" rx="2" fill="#f7eff5" opacity="0.82"/>' +
+        '<rect x="7" y="70" width="12" height="12" rx="2" fill="#f7eff5" opacity="0.62"/>' +
+        '<rect x="7" y="90" width="12" height="12" rx="2" fill="#f7eff5" opacity="0.45"/>' +
+        '<rect x="52" y="40" width="220" height="116" rx="5" fill="#300a24" stroke="#e95420" stroke-width="1.2"/>' +
+        '<rect x="52" y="40" width="220" height="18" rx="5" fill="#23101d"/>' +
+        '<circle cx="64" cy="49" r="3" fill="#e95420"/><circle cx="74" cy="49" r="3" fill="#f0c674"/><circle cx="84" cy="49" r="3" fill="#8bd17c"/>' +
+        '<text x="64" y="77" fill="#f7eff5" font-size="13" font-weight="700" font-family="Segoe UI,Arial,sans-serif">' + hostname + '</text>' +
+        '<text x="64" y="94" fill="#f4c7b8" font-size="10" font-family="Consolas,monospace">IP: ' + ip + '</text>' +
+        '<text x="64" y="110" fill="#ffd8c8" font-size="9" font-weight="700" font-family="Consolas,monospace">' + metrics + '</text>' +
+        '<text x="64" y="124" fill="#cba4bd" font-size="7.5" font-family="Consolas,monospace">$ uname -r 7.0.0-31-generic</text>' +
+        '<rect x="206" y="130" width="56" height="16" rx="8" fill="#e95420"/>' +
+        '<text x="234" y="141" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="700" font-family="Segoe UI,Arial,sans-serif">SIMULASI</text>' +
+        '<rect y="160" width="320" height="20" fill="#120811" opacity="0.86"/>' +
+        '<text x="8" y="173" fill="#d9c7d4" font-size="8" font-family="Segoe UI,Arial,sans-serif">Ubuntu 26.04.1 LTS</text>' +
+        '<text x="312" y="173" text-anchor="end" fill="#d9c7d4" font-size="8" font-family="Consolas,monospace">' + ip + '</text>' +
+        '</svg>';
+    }
+
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Desktop simulasi Windows 11 ' + hostname + '">' +
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b4ea2"/><stop offset="0.55" stop-color="#1b8bd4"/><stop offset="1" stop-color="#6fd0ef"/></linearGradient></defs>' +
+      '<rect width="320" height="180" fill="url(#' + gid + ')"/>' +
+      '<path d="M0 124 C52 102 84 142 138 120 C198 96 238 132 320 106 L320 180 L0 180 Z" fill="#083b78" opacity="0.38"/>' +
+      '<path d="M0 148 C76 126 118 160 188 138 C242 121 278 150 320 138 L320 180 L0 180 Z" fill="#052b5c" opacity="0.35"/>' +
+      '<g opacity="0.9"><rect x="16" y="22" width="16" height="13" rx="2" fill="#ffd166"/><rect x="14" y="35" width="20" height="4" rx="1" fill="#e8f4ff"/><rect x="16" y="48" width="16" height="13" rx="2" fill="#d8e9ff"/><rect x="14" y="61" width="20" height="4" rx="1" fill="#e8f4ff"/></g>' +
+      '<rect y="152" width="320" height="28" fill="#0a1b33" opacity="0.9"/>' +
+      '<g fill="#dcefff"><rect x="128" y="160" width="10" height="10" rx="2"/><rect x="143" y="160" width="10" height="10" rx="2" opacity="0.8"/><rect x="158" y="160" width="10" height="10" rx="2" opacity="0.65"/></g>' +
+      '<rect x="196" y="160" width="34" height="10" rx="5" fill="#ffffff" opacity="0.16"/>' +
+      '<rect x="244" y="162" width="16" height="2" rx="1" fill="#dcefff" opacity="0.7"/><rect x="244" y="166" width="30" height="2" rx="1" fill="#dcefff" opacity="0.5"/>' +
+      '<rect x="54" y="34" width="212" height="110" rx="9" fill="#0a1c36" opacity="0.86" stroke="#9fdcff" stroke-width="1.2"/>' +
+      '<rect x="54" y="34" width="212" height="14" rx="9" fill="#071a33" opacity="0.9"/>' +
+      '<circle cx="64" cy="41" r="2.2" fill="#ff5f57"/><circle cx="72" cy="41" r="2.2" fill="#febc2e"/><circle cx="80" cy="41" r="2.2" fill="#28c840"/>' +
+      '<text x="160" y="43" text-anchor="middle" fill="#9fdcff" font-size="6.5" font-weight="600" font-family="Segoe UI,Arial,sans-serif">SIMULASI DESKTOP — WINDOWS 11</text>' +
+      '<text x="160" y="68" text-anchor="middle" fill="#ffffff" font-size="19" font-weight="700" font-family="Segoe UI,Arial,sans-serif">' + hostname + '</text>' +
+      '<text x="160" y="85" text-anchor="middle" fill="#bfe8ff" font-size="10" font-family="Consolas,monospace">IP: ' + ip + '</text>' +
+      '<text x="160" y="102" text-anchor="middle" fill="#e6f6ff" font-size="9" font-weight="700" font-family="Consolas,monospace">' + metrics + '</text>' +
+      '<rect x="118" y="112" width="84" height="18" rx="9" fill="#0f6cbd"/>' +
+      '<text x="160" y="124.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700" font-family="Segoe UI,Arial,sans-serif">SIMULASI</text>' +
+      '</svg>';
+  }
+
+  function findNodeCard(deviceId) {
+    var cards = document.querySelectorAll('.node-card[data-node-id]');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].dataset.nodeId === String(deviceId)) return cards[i];
+    }
+    return null;
+  }
+
+  function syncNodeCard(card, node) {
+    if (!card || !node) return;
+    var online = !discAll && node.status === 'online';
+    var mode = deviceViewMode[node.id] || 'telemetry';
+    var frame = mediaFrames[node.id] || null;
+    var hasFrame = !!(frame && isSafeFrameUrl(frame.dataUrl));
+    var isSimNode = isSimulatedLabNode(node);
+    var hasUsableFrame = hasFrame && (!isSimNode || isFreshFrame(frame));
+    var showingMedia = online && mode !== 'telemetry' && hasUsableFrame;
+    var showingSimPreview = online && mode !== 'telemetry' && !hasUsableFrame && isSimNode;
+    var waitingForMedia = online && mode !== 'telemetry' && !hasUsableFrame && !isSimNode;
+
+    card.dataset.nodeId = String(node.id);
+    card.classList.toggle('disconnected', !online);
+    card.setAttribute('aria-label', 'Perangkat ' + (node.hostname || node.id) + ': ' + (online ? 'ONLINE' : 'Disconnected'));
+
+    var host = card.querySelector('.nc-host');
+    if (host) {
+      host.textContent = node.hostname || 'Perangkat';
+      host.title = node.hostname || 'Perangkat';
+    }
+    var icon = card.querySelector('.nc-os-icon');
+    if (icon) icon.innerHTML = osIconSvg(node.os_platform, node.os_name);
+    var badge = card.querySelector('.nc-mc-badge');
+    if (badge) badge.hidden = node.source !== 'meshcentral';
+
+    var dot = card.querySelector('.nc-dot');
+    if (dot) {
+      dot.className = 'nc-dot ' + (online ? 'online' : 'offline');
+      dot.title = online ? 'ONLINE' : 'Disconnected';
+      dot.setAttribute('aria-label', online ? 'ONLINE' : 'Disconnected');
+    }
+    var viewToggle = card.querySelector('.nc-view-toggle');
+    if (viewToggle) {
+      viewToggle.hidden = !online;
+      viewToggle.setAttribute('aria-label', 'Tampilan perangkat ' + (node.hostname || node.id));
+      viewToggle.querySelectorAll('.nc-view-btn').forEach(function (button) {
+        var selected = button.dataset.mode === mode;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
+    }
+
+    var status = card.querySelector('.nc-live-status');
+    if (status) status.textContent = online ? '● ONLINE' : '';
+    var ip = card.querySelector('.nc-ip');
+    if (ip) ip.textContent = node.ip_address || '-';
+    var os = card.querySelector('.nc-os-value');
+    if (os) os.textContent = node.os_name || node.os_platform || '-';
+    var cpuModel = card.querySelector('.nc-cpu-model');
+    if (cpuModel) {
+      cpuModel.textContent = node.cpu_model
+        ? String(node.cpu_model)
+          .replace(/^\d+(?:st|nd|rd|th)\s+Gen\s+/i, '')
+          .replace(/Intel\(R\)\s+/g, 'Intel ')
+          .replace(/Core\(TM\)\s+/g, 'Core ')
+        : '-';
+    }
+
+    var liveTop = card.querySelector('.nc-live-top');
+    var liveInfo = card.querySelector('.nc-live-info');
+    var liveMetrics = card.querySelector('.nc-live-metrics');
+    var telemetryVisible = online && mode === 'telemetry';
+    if (liveTop) liveTop.hidden = !telemetryVisible;
+    if (liveInfo) liveInfo.hidden = !telemetryVisible;
+    if (liveMetrics) liveMetrics.hidden = !telemetryVisible;
+
+    var cpu = card.querySelector('.nc-metric-cpu');
+    var ram = card.querySelector('.nc-metric-ram');
+    var disk = card.querySelector('.nc-metric-disk');
+    if (cpu) cpu.textContent = 'CPU ' + pct(node.cpu_percent);
+    if (ram) ram.textContent = 'RAM ' + pct(node.ram_percent);
+    if (disk) disk.textContent = 'DSK ' + pct(node.disk_percent);
+
+    var disconnected = card.querySelector('.nc-disconnected-txt:not(.nc-screen-wait)');
+    if (disconnected) disconnected.hidden = online;
+    var waiting = card.querySelector('.nc-screen-wait');
+    if (waiting) {
+      waiting.hidden = !waitingForMedia;
+      waiting.textContent = waitingForMedia
+        ? (mode === 'camera' ? 'Menunggu stream kamera...' : 'Menunggu stream layar...')
+        : '';
+    }
+    var simPreview = card.querySelector('.nc-sim-placeholder');
+    if (simPreview) {
+      simPreview.hidden = !showingSimPreview;
+      if (showingSimPreview) {
+        var previewKey = [node.os_platform || '', node.os_name || '', node.hostname || '', node.ip_address || '', simPctText(node.cpu_percent), simPctText(node.ram_percent), simPctText(node.disk_percent)].join('|');
+        if (simPreview.dataset.previewKey !== previewKey) {
+          simPreview.innerHTML = simDesktopSvg(node);
+          simPreview.dataset.previewKey = previewKey;
+        }
+      }
+    }
+    var image = card.querySelector('.nc-live-img');
+    if (image) {
+      image.hidden = !showingMedia;
+      if (showingMedia) {
+        if (image.getAttribute('src') !== frame.dataUrl) image.src = frame.dataUrl;
+        image.alt = (mode === 'camera' ? 'Kamera live ' : 'Layar live ') + (node.hostname || '');
+        image.title = mode === 'camera' ? 'Kamera live' : 'Layar live';
+      } else {
+        image.removeAttribute('src');
+      }
+    }
+
+    var listOs = card.querySelector('.nc-list-os');
+    if (listOs) listOs.textContent = node.os_name || node.os_platform || '-';
+    var listStatus = card.querySelector('.nc-list-status');
+    if (listStatus) {
+      listStatus.textContent = online ? 'Powered' : 'Offline';
+      listStatus.classList.toggle('online', online);
+      listStatus.classList.toggle('offline', !online);
+    }
+    var logButton = card.querySelector('.nc-log-btn');
+    if (logButton) logButton.setAttribute('aria-label', 'Buka riwayat log ' + (node.hostname || 'perangkat'));
+  }
+
+  function syncNodeCardById(node) {
+    if (!node) return;
+    syncNodeCard(findNodeCard(node.id), node);
+  }
+
+  function currentNode(deviceId, fallback) {
+    return allNodes.find(function (node) { return String(node.id) === String(deviceId); }) || fallback;
+  }
+
+  function createNodeCard(node) {
+    var card = document.createElement('div');
+    card.className = 'node-card';
+    card.dataset.nodeId = String(node.id);
+    card.innerHTML =
+      '<div class="nc-top">' +
+        '<div class="nc-left">' +
+          '<span class="nc-os-icon" aria-hidden="true"></span>' +
+          '<span class="nc-host"></span>' +
+        '</div>' +
+        '<span class="nc-state-wrap">' +
+          '<span class="nc-mc-badge" title="MeshCentral Agent" hidden>MC</span>' +
+          '<span class="nc-dot" aria-hidden="true"></span>' +
+          '<div class="nc-view-toggle" role="group">' +
+            '<button type="button" class="nc-view-btn" data-mode="telemetry" title="Telemetri" aria-label="Tampilkan telemetri">T</button>' +
+            '<button type="button" class="nc-view-btn" data-mode="screen" title="Tampilan Layar" aria-label="Tampilkan layar">' +
+              '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>' +
+            '</button>' +
+            '<button type="button" class="nc-view-btn" data-mode="camera" title="Bagikan Kamera" aria-label="Tampilkan kamera">' +
+              '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="7 9 10 12 7 15"/></svg>' +
+            '</button>' +
+          '</div>' +
+        '</span>' +
+      '</div>' +
+      '<div class="nc-screen">' +
+        '<div class="nc-live-top"><span class="nc-live-status"></span><span class="nc-ip"></span></div>' +
+        '<div class="nc-live-info"><div>OS : <span class="nc-os-value"></span></div><div>CPU: <span class="nc-cpu-model"></span></div></div>' +
+        '<div class="nc-live-metrics">' +
+          '<div class="nc-live-chip nc-metric-cpu"></div>' +
+          '<div class="nc-live-chip nc-metric-ram"></div>' +
+          '<div class="nc-live-chip nc-metric-disk"></div>' +
+        '</div>' +
+        '<img class="nc-live-img" hidden>' +
+        '<div class="nc-sim-placeholder" hidden></div>' +
+        '<div class="nc-disconnected-txt nc-screen-wait" hidden></div>' +
+        '<div class="nc-disconnected-txt" hidden>Disconnected</div>' +
+      '</div>' +
+      '<div class="nc-list-os"></div>' +
+      '<div class="nc-list-status"></div>' +
+      '<div class="nc-actions"><button type="button" class="nc-log-btn" title="Riwayat log">Log</button></div>';
+
+    card.addEventListener('click', function () {
+      var latest = currentNode(node.id, node);
+      if (window.EitssDeviceDetail) window.EitssDeviceDetail.open(latest.id);
+      else openNodeModal(latest.id);
+    });
+    card.querySelector('.nc-log-btn').addEventListener('click', function (event) {
+      event.stopPropagation();
+      openDeviceLog(currentNode(node.id, node));
+    });
+    card.querySelectorAll('.nc-view-btn').forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        var latest = currentNode(node.id, node);
+        var mode = button.dataset.mode;
+        deviceViewMode[latest.id] = mode;
+        syncNodeCard(card, latest);
+        if (mode === 'screen' && !mediaFrames[latest.id]) {
+          pollScreenFrame(latest.id);
+        } else if (mode === 'camera' &&
+                   (!mediaFrames[latest.id] || mediaFrames[latest.id].type !== 'camera')) {
+          openCameraShareModal(latest.id, latest.hostname);
+        }
+      });
+    });
+    syncNodeCard(card, node);
+    return card;
+  }
+
+  function nodeMatchesFilter(node, query) {
+    if (!query) return true;
+    return (node.hostname || '').toLowerCase().includes(query) ||
+      (node.ip_address || '').toLowerCase().includes(query) ||
+      (node.os_name || '').toLowerCase().includes(query) ||
+      (node.group_name || '').toLowerCase().includes(query);
+  }
+
+  function nodeUpdateNeedsRender(previous, next) {
+    if (!previous || (previous.group_name || '') !== (next.group_name || '')) return true;
+    var query = (q('device-filter') ? q('device-filter').value : '').trim().toLowerCase();
+    if (query && nodeMatchesFilter(previous, query) !== nodeMatchesFilter(next, query)) return true;
+    var sort = q('device-sort') ? q('device-sort').value : 'group';
+    if (sort === 'status' && previous.status !== next.status) return true;
+    if (sort === 'os' && (previous.os_name || '').localeCompare(next.os_name || '') !== 0) return true;
+    if (previous.hostname !== next.hostname) return true;
+    return false;
+  }
+
+  function applyNodeUpdate(update) {
+    if (!update || update.id == null) return null;
+    var index = allNodes.findIndex(function (node) { return String(node.id) === String(update.id); });
+    var previous = index >= 0 ? allNodes[index] : null;
+    var next = previous ? Object.assign({}, previous, update) : update;
+    if (index >= 0) allNodes[index] = next;
+    else allNodes.push(next);
+    window._allNodes = allNodes;
+
+    if (nodeUpdateNeedsRender(previous, next) ||
+        (!findNodeCard(next.id) && nodeMatchesFilter(next, (q('device-filter') ? q('device-filter').value : '').trim().toLowerCase()))) {
+      renderDevices();
+    } else {
+      syncNodeCardById(next);
+      updateSummary();
+      if (activeGroupName) renderGroupDetail(activeGroupName);
+    }
+    return next;
+  }
+
   function renderDevices() {
     try {
       var container = q('devices-container');
@@ -163,197 +475,95 @@
       updateSummary();
       var nodes = getVisible();
 
-    if (!nodes.length) {
-      container.innerHTML = '<div class="ph-loading">Tidak ada perangkat yang cocok.</div>';
-      return;
-    }
+      if (!nodes.length) {
+        var empty = document.createElement('div');
+        empty.className = 'ph-loading';
+        empty.textContent = 'Tidak ada perangkat yang cocok.';
+        container.replaceChildren(empty);
+        return;
+      }
 
-    var groups = [];
-    var gmap = {};
-    nodes.forEach(function (n) {
-      var g = n.group_name || 'Ungrouped';
-      if (!gmap[g]) { gmap[g] = []; groups.push(g); }
-      gmap[g].push(n);
-    });
-
-    container.innerHTML = '';
-    groups.forEach(function (gName) {
-      var gNodes = gmap[gName];
-      var col = collapsed[gName] || false;
-
-      var blk = document.createElement('div');
-      blk.className = 'grp-block' + (col ? ' collapsed' : '');
-
-      // Header row: arrow (collapse) + clickable group name (opens Group Detail) + node count
-      var row = document.createElement('div');
-      row.className = 'grp-row';
-      row.innerHTML =
-        '<div class="grp-name-wrap">' +
-          '<span class="grp-arrow" title="Collapse/Expand">' + (col ? '&#9656;' : '&#9662;') + '</span>' +
-          '<button type="button" class="grp-title-btn" title="Buka detail grup ' + gName + '">' + gName + '</button>' +
-        '</div>' +
-        '<span class="grp-node-count">' + gNodes.length + ' nodes</span>';
-
-      row.querySelector('.grp-arrow').addEventListener('click', function (e) {
-        e.stopPropagation();
-        collapsed[gName] = !collapsed[gName];
-        renderDevices();
+      var groups = [];
+      var groupMap = Object.create(null);
+      nodes.forEach(function (node) {
+        var groupName = node.group_name || 'Ungrouped';
+        if (!groupMap[groupName]) {
+          groupMap[groupName] = [];
+          groups.push(groupName);
+        }
+        groupMap[groupName].push(node);
       });
 
-      row.querySelector('.grp-title-btn').addEventListener('click', function (e) {
-        e.stopPropagation();
-        openGroupDetail(gName);
-      });
+      container.replaceChildren();
+      groups.forEach(function (groupName) {
+        var groupNodes = groupMap[groupName];
+        var isCollapsed = collapsed[groupName] || false;
+        var block = document.createElement('section');
+        block.className = 'grp-block' + (isCollapsed ? ' collapsed' : '');
 
-      // Cards grid / list
-      var cards = document.createElement('div');
-      cards.className = 'grp-cards';
-
-      gNodes.forEach(function (node) {
-        var isOnline = !discAll && node.status === 'online';
-        var card = document.createElement('div');
-        card.className = 'node-card' + (!isOnline ? ' disconnected' : '');
-        card.dataset.nodeId = node.id;
-
-        var screenHtml = isOnline
-          ? '<div class="nc-live-top"><span>â— ONLINE</span><span>' + (node.ip_address || '-') + '</span></div>' +
-            '<div class="nc-live-info">' +
-              '<div>OS : ' + (node.os_name || node.os_platform || '-') + '</div>' +
-              '<div>CPU: ' + (node.cpu_model ? node.cpu_model.slice(0, 26) : '-') + '</div>' +
-            '</div>' +
-            '<div class="nc-live-metrics">' +
-              '<div class="nc-live-chip">CPU ' + pct(node.cpu_percent) + '</div>' +
-              '<div class="nc-live-chip">RAM ' + pct(node.ram_percent) + '</div>' +
-              '<div class="nc-live-chip">DSK ' + pct(node.disk_percent) + '</div>' +
-            '</div>'
-          : '<div class="nc-disconnected-txt">Disconnected</div>';
-
-        var mcBadge = node.source === 'meshcentral'
-          ? '<span class="nc-mc-badge" title="MeshCentral Agent">MC</span>'
-          : '';
-
-        var viewMode = deviceViewMode[node.id] || 'telemetry';
-        var frame = mediaFrames[node.id] || null;
-        var hasFrame = frame && frame.dataUrl;
-        var isScreenCamActive = (viewMode === 'screen' || viewMode === 'camera') && hasFrame;
-        var isWaitingScreen = (viewMode === 'screen' || viewMode === 'camera') && !hasFrame;
-
-        var screenHtml = isOnline && isScreenCamActive
-          ? '<img id="nc-screen-img-' + node.id + '" src="' + escHtml(frame.dataUrl) + '" class="nc-live-img" alt="Live ' + viewMode + '" title="' + viewMode + '">'
-          : (isOnline && isWaitingScreen
-            ? '<div id="nc-screen-wait-' + node.id + '" class="nc-disconnected-txt">Menunggu stream layar...</div>'
-            : (isOnline
-              ? '<div class="nc-live-top"><span>&#9679; ONLINE</span><span>' + (node.ip_address || '-') + '</span></div>' +
-                '<div class="nc-live-info">' +
-                  '<div>OS : ' + (node.os_name || node.os_platform || '-') + '</div>' +
-                  '<div>CPU: ' + (node.cpu_model ? node.cpu_model.slice(0, 26) : '-') + '</div>' +
-                '</div>' +
-                '<div class="nc-live-metrics">' +
-                  '<div class="nc-live-chip">CPU ' + pct(node.cpu_percent) + '</div>' +
-                  '<div class="nc-live-chip">RAM ' + pct(node.ram_percent) + '</div>' +
-                  '<div class="nc-live-chip">DSK ' + pct(node.disk_percent) + '</div>' +
-                '</div>'
-              : '<div class="nc-disconnected-txt">Disconnected</div>'));
-
-        var viewToggleHtml = isOnline
-          ? '<div class="nc-view-toggle" role="group" aria-label="Tampilan perangkat ' + node.hostname + '">' +
-            '<button type="button" class="nc-view-btn' + (viewMode === 'telemetry' ? ' active' : '') + '" data-mode="telemetry" title="Telemetri">T</button>' +
-            '<button type="button" class="nc-view-btn' + (viewMode === 'screen' ? ' active' : '') + '" data-mode="screen" title="Tampilan Layar">' +
-              '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>' +
-            '</button>' +
-            '<button type="button" class="nc-view-btn' + (viewMode === 'camera' ? ' active' : '') + '" data-mode="camera" title="Bagikan Kamera">' +
-              '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="7 9 10 12 7 15"/></svg>' +
-            '</button>' +
-          '</div>'
-          : '';
-
-        card.innerHTML =
-          '<div class="nc-top">' +
-            '<div class="nc-left">' +
-              '<span class="nc-os-icon">' + osIconSvg(node.os_platform, node.os_name) + '</span>' +
-              '<span class="nc-host" title="' + node.hostname + '">' + node.hostname + '</span>' +
-            '</div>' +
-            '<span style="display:inline-flex;align-items:center;gap:4px">' +
-              mcBadge +
-              '<span class="nc-dot ' + (isOnline ? 'online' : 'offline') + '" title="' + (isOnline ? 'online' : 'offline') + '"></span>' +
-              viewToggleHtml +
-            '</span>' +
-          '</div>' +
-          '<div class="nc-screen">' + screenHtml + '</div>' +
-          '<div class="nc-list-os">' + (node.os_name || node.os_platform || '-') + '</div>' +
-          '<div class="nc-list-status">' + (isOnline ? 'Powered' : 'Offline') + '</div>' +
-          '<div class="nc-actions">' +
-            '<button type="button" class="nc-log-btn" title="Riwayat log ' + escHtml(node.hostname || '') + '">Log</button>' +
-          '</div>';
-
-        card.addEventListener('click', function () {
-          if (window.EitssDeviceDetail) { window.EitssDeviceDetail.open(node.id); }
-          else { openNodeModal(node.id); }
+        var row = document.createElement('div');
+        row.className = 'grp-row';
+        var nameWrap = document.createElement('div');
+        nameWrap.className = 'grp-name-wrap';
+        var arrow = document.createElement('button');
+        arrow.type = 'button';
+        arrow.className = 'grp-arrow';
+        arrow.textContent = isCollapsed ? '▸' : '▾';
+        arrow.setAttribute('aria-label', (isCollapsed ? 'Expand group ' : 'Collapse group ') + groupName);
+        arrow.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        arrow.addEventListener('click', function () {
+          collapsed[groupName] = !collapsed[groupName];
+          renderDevices();
         });
-        card.querySelector('.nc-log-btn').addEventListener('click', function (e) {
-          e.stopPropagation();
-          openDeviceLog(node);
+        var title = document.createElement('button');
+        title.type = 'button';
+        title.className = 'grp-title-btn';
+        title.textContent = groupName;
+        title.title = 'Buka detail grup ' + groupName;
+        title.addEventListener('click', function () { openGroupDetail(groupName); });
+        nameWrap.appendChild(arrow);
+        nameWrap.appendChild(title);
+
+        var count = document.createElement('span');
+        count.className = 'grp-node-count';
+        count.textContent = groupNodes.length + ' nodes';
+        row.appendChild(nameWrap);
+        row.appendChild(count);
+
+        var cards = document.createElement('div');
+        cards.className = 'grp-cards';
+        groupNodes.forEach(function (node) { cards.appendChild(createNodeCard(node)); });
+
+        var links = document.createElement('div');
+        links.className = 'grp-links';
+        links.innerHTML =
+          '<button type="button" class="grp-link grp-meshcmd">MeshCmd</button>' +
+          '<button type="button" class="grp-link grp-router">Router</button>';
+        links.querySelector('.grp-meshcmd').addEventListener('click', function () {
+          openAgentModal(groupName);
+        });
+        links.querySelector('.grp-router').addEventListener('click', function () {
+          openGroupDetail(groupName);
         });
 
-        /* View toggle buttons */
-        (function(nodeObj, cardEl) {
-          cardEl.querySelectorAll('.nc-view-btn').forEach(function (btn) {
-            btn.addEventListener('click', function (e) {
-              e.stopPropagation();
-              var mode = btn.dataset.mode;
-              deviceViewMode[nodeObj.id] = mode;
-              if (mode === 'screen') {
-                /* Activate screen mode: re-render immediately, then poll if no frame yet */
-                renderDevices();
-                if (!mediaFrames[nodeObj.id]) {
-                  pollScreenFrame(nodeObj.id);
-                }
-              } else if (mode === 'camera') {
-                if (!mediaFrames[nodeObj.id] || mediaFrames[nodeObj.id].type !== 'camera') {
-                  openCameraShareModal(nodeObj.id, nodeObj.hostname);
-                } else {
-                  renderDevices();
-                }
-              } else {
-                renderDevices();
-              }
-            });
-          });
-        })(node, card);
-        cards.appendChild(card);
+        block.appendChild(row);
+        block.appendChild(cards);
+        block.appendChild(links);
+        container.appendChild(block);
       });
 
-      // Footer links BELOW cards: MeshCmd & Router
-      var links = document.createElement('div');
-      links.className = 'grp-links';
-      links.innerHTML =
-        '<button type="button" class="grp-link grp-meshcmd">MeshCmd</button>' +
-        '<button type="button" class="grp-link grp-router">Router</button>';
-
-      links.querySelector('.grp-meshcmd').addEventListener('click', function () {
-        openAgentModal(gName);
-      });
-      links.querySelector('.grp-router').addEventListener('click', function () {
-        openGroupDetail(gName);
-      });
-
-      blk.appendChild(row);
-      blk.appendChild(cards);
-      blk.appendChild(links);
-      container.appendChild(blk);
-    });
-
-    // If group detail is open, refresh it too
-    if (activeGroupName) {
-      renderGroupDetail(activeGroupName);
-    }
-    } catch (e) {
-      console.error('[Devices] renderDevices error:', e);
+      if (activeGroupName) renderGroupDetail(activeGroupName);
+    } catch (error) {
+      console.error('[Devices] renderDevices error:', error);
       var container = q('devices-container');
-      if (container) container.innerHTML = '<div class="ph-loading" style="color:#dc2626;font-weight:700">Error renderDevices: ' + (e && e.message ? e.message : String(e)) + '</div>';
+      if (container) {
+        var message = document.createElement('div');
+        message.className = 'ph-loading device-render-error';
+        message.textContent = 'Daftar perangkat gagal ditampilkan.';
+        container.replaceChildren(message);
+      }
     }
   }
-
   /* â”€â”€ Group Detail Sub-Page (General & Summary) â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function openGroupDetail(gName) {
     activeGroupName = gName;
@@ -386,15 +596,34 @@
       gNodes.forEach(function (node) {
         var row = document.createElement('div');
         row.className = 'gd-zebra-row clickable';
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
         var isOnline = !discAll && node.status === 'online';
-        row.innerHTML =
-          '<span style="display:inline-flex;align-items:center;gap:6px">' +
-            '<span class="nc-os-icon">' + osIconSvg(node.os_platform, node.os_name) + '</span>' +
-            '<span>' + node.hostname + '</span>' +
-          '</span>' +
-          '<span>' + (node.os_name || node.os_platform || '-') + '</span>' +
-          '<span class="gd-status-right">' + (isOnline ? 'Powered' : 'Offline') + '</span>';
+        row.setAttribute('aria-label', 'Detail perangkat ' + (node.hostname || node.id));
+        var name = document.createElement('span');
+        name.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
+        var icon = document.createElement('span');
+        icon.className = 'nc-os-icon';
+        icon.innerHTML = osIconSvg(node.os_platform, node.os_name);
+        var hostname = document.createElement('span');
+        hostname.textContent = node.hostname || 'Perangkat';
+        name.appendChild(icon);
+        name.appendChild(hostname);
+        var os = document.createElement('span');
+        os.textContent = node.os_name || node.os_platform || '-';
+        var status = document.createElement('span');
+        status.className = 'gd-status-right ' + (isOnline ? 'online' : 'offline');
+        status.textContent = isOnline ? 'Powered' : 'Offline';
+        row.appendChild(name);
+        row.appendChild(os);
+        row.appendChild(status);
         row.addEventListener('click', function () { openNodeModal(node.id); });
+        row.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openNodeModal(node.id);
+          }
+        });
         devList.appendChild(row);
       });
     }
@@ -463,9 +692,9 @@
     modalNid = nodeId;
     modal.style.display = 'flex';
     q('modal-node-title').textContent = 'Memuat...';
-    q('modal-node-inventory').innerHTML = '<div class="ph-loading">Memuat...</div>';
+    setDeviceMessage(q('modal-node-inventory'), 'Memuat...');
 
-    fetch('/api/devices/' + nodeId).then(function (r) {
+    fetch('/api/devices/' + encodeURIComponent(nodeId)).then(function (r) {
       if (r.status === 401) { window.EitssApp && window.EitssApp.showLoginModal(); return null; }
       return r.json();
     }).then(function (data) {
@@ -485,16 +714,37 @@
         var button = q(id); if (button) button.style.display = canRemote ? '' : 'none';
       });
 
-      q('modal-node-inventory').innerHTML =
-        '<div class="inv-cell"><div class="inv-lbl">OS</div><div class="inv-val">' + (n.os_name || '-') + ' (' + (n.architecture || '-') + ')</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">Platform</div><div class="inv-val">' + (n.os_platform || '-') + '</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">CPU</div><div class="inv-val">' + (n.cpu_model || '-') + '</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">Cores / Clock</div><div class="inv-val">' + (n.cpu_cores || '-') + ' cores @ ' + (n.cpu_clock || '-') + ' GHz</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">RAM Total</div><div class="inv-val">' + fmtMB(n.total_ram) + '</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">Disk Total</div><div class="inv-val">' + fmtMB(n.total_disk) + '</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">IP Address</div><div class="inv-val">' + (n.ip_address || '-') + '</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">MAC Address</div><div class="inv-val">' + (n.mac_address || '-') + '</div></div>' +
-        '<div class="inv-cell"><div class="inv-lbl">MeshCentral Agent</div><div class="inv-val"><span class="st-pill ' + (meshState === 'online' ? 'st-online' : 'st-offline') + '">' + meshLabel + '</span></div></div>';
+      var inventory = q('modal-node-inventory');
+      if (inventory) {
+        inventory.replaceChildren();
+        function addInventoryCell(label, value) {
+          var cell = document.createElement('div');
+          cell.className = 'inv-cell';
+          var labelEl = document.createElement('div');
+          labelEl.className = 'inv-lbl';
+          labelEl.textContent = label;
+          var valueEl = document.createElement('div');
+          valueEl.className = 'inv-val';
+          valueEl.textContent = value == null || value === '' ? '-' : String(value);
+          cell.appendChild(labelEl);
+          cell.appendChild(valueEl);
+          inventory.appendChild(cell);
+          return valueEl;
+        }
+        addInventoryCell('OS', (n.os_name || '-') + ' (' + (n.architecture || '-') + ')');
+        addInventoryCell('Platform', n.os_platform || '-');
+        addInventoryCell('CPU', n.cpu_model || '-');
+        addInventoryCell('Cores / Clock', (n.cpu_cores || '-') + ' cores @ ' + (n.cpu_clock || '-') + ' GHz');
+        addInventoryCell('RAM Total', fmtMB(n.total_ram));
+        addInventoryCell('Disk Total', fmtMB(n.total_disk));
+        addInventoryCell('IP Address', n.ip_address || '-');
+        addInventoryCell('MAC Address', n.mac_address || '-');
+        var meshValue = addInventoryCell('MeshCentral Agent', '');
+        var meshPill = document.createElement('span');
+        meshPill.className = 'st-pill ' + (meshState === 'online' ? 'st-online' : 'st-offline');
+        meshPill.textContent = meshLabel;
+        meshValue.replaceChildren(meshPill);
+      }
 
       var ab = q('modal-anomaly-status');
       if (ab && data.telemetry && data.telemetry.length) {
@@ -818,12 +1068,16 @@
   /* â”€â”€ load â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function loadDevices() {
     try {
-      fetch('/api/devices').then(function (r) {
+      if (devicesLoadController) devicesLoadController.abort();
+      devicesLoadController = window.AbortController ? new AbortController() : null;
+      var controller = devicesLoadController;
+      fetch('/api/devices', controller ? { signal: controller.signal } : undefined).then(function (r) {
         if (r.status === 401) { window.EitssApp && window.EitssApp.showLoginModal(); return null; }
         return r.json();
       }).then(function (d) {
+        if (controller && devicesLoadController !== controller) return;
         if (!d || !d.success || !Array.isArray(d.nodes)) {
-          if (q('devices-container')) q('devices-container').innerHTML = '<div class="ph-loading">Gagal memuat daftar perangkat.</div>';
+          setDeviceMessage(q('devices-container'), 'Gagal memuat daftar perangkat.');
           return;
         }
         var pm = {};
@@ -832,12 +1086,17 @@
           var p = pm[n.id];
           return p ? Object.assign({}, n, { cpu_percent: p.cpu_percent, ram_percent: p.ram_percent, disk_percent: p.disk_percent }) : n;
         });
+        window._allNodes = allNodes;
         try { localStorage.setItem('eitss_nodes', JSON.stringify(allNodes)); } catch (e) {}
         renderDevices();
-      }).catch(function (e) { console.error('[Devices] load error:', e); if (q('devices-container')) q('devices-container').innerHTML = '<div class="ph-loading" style="color:#dc2626;font-weight:700">Error memuat daftar perangkat: ' + (e && e.message ? e.message : String(e)) + '</div>'; });
+      }).catch(function (e) {
+        if (e && e.name === 'AbortError') return;
+        console.error('[Devices] load error:', e);
+        setDeviceMessage(q('devices-container'), 'Error memuat daftar perangkat.', 'ph-loading device-render-error');
+      });
     } catch (e) {
       console.error('[Devices] loadDevices exception:', e);
-      if (q('devices-container')) q('devices-container').innerHTML = '<div class="ph-loading" style="color:#dc2626;font-weight:700">Error loadDevices: ' + (e && e.message ? e.message : String(e)) + '</div>';
+      setDeviceMessage(q('devices-container'), 'Error memuat daftar perangkat.', 'ph-loading device-render-error');
     }
   }
 
@@ -869,6 +1128,19 @@
 
   /* ── toolbar & group detail wiring ───────────────────── */
   function initToolbar() {
+    /* Real frames win over SIMULASI while fresh; once stale, lab cards fall back. */
+    setInterval(function () {
+      if (!autoOn) return;
+      allNodes.forEach(function (node) {
+        if (!isSimulatedLabNode(node)) return;
+        var frame = mediaFrames[node.id];
+        if (frame && !isFreshFrame(frame)) {
+          delete mediaFrames[node.id];
+          syncNodeCardById(node);
+        }
+      });
+    }, 3000);
+
     q('device-filter') && q('device-filter').addEventListener('input', renderDevices);
     q('device-sort') && q('device-sort').addEventListener('change', renderDevices);
 
@@ -899,12 +1171,12 @@
       allNodes.forEach(function (n) {
         if (n.status === 'online') {
           deviceViewMode[n.id] = 'screen';
+          syncNodeCardById(n);
           if (!mediaFrames[n.id]) {
             pollScreenFrame(n.id);
           }
         }
       });
-      renderDevices();
       loadDevices();
     });
     q('btn-disconnect-all') && q('btn-disconnect-all').addEventListener('click', function () {
@@ -919,7 +1191,8 @@
         clearInterval(cameraIntervals[id]);
       });
       cameraIntervals = {};
-      renderDevices();
+      allNodes.forEach(syncNodeCardById);
+      updateSummary();
     });
 
     q('btn-connect-agent') && q('btn-connect-agent').addEventListener('click', openConnectAgentModal);
@@ -1065,6 +1338,8 @@
 
   window.EitssDevices = {
     init: function () {
+      if (devicesInitialized) return;
+      devicesInitialized = true;
       try { initToolbar(); } catch (e) { console.error('[Devices] initToolbar error:', e); }
       try { loadDevices(); } catch (e) { console.error('[Devices] loadDevices error:', e); }
     },
@@ -1075,51 +1350,95 @@
     handleInitialState: function (nodes) {
       if (!Array.isArray(nodes)) return;
       allNodes = nodes;
+      window._allNodes = allNodes;
       try { localStorage.setItem('eitss_nodes', JSON.stringify(nodes)); } catch (e) {}
       renderDevices();
     },
     handleNodeUpdate: function (upd) {
       if (!autoOn || !upd) return;
-      var idx = allNodes.findIndex(function (n) { return n.id === upd.id; });
-      if (idx >= 0) allNodes[idx] = Object.assign({}, allNodes[idx], upd);
-      else allNodes.push(upd);
-      renderDevices();
-      if (modalNid === upd.id) window.EitssCharts && window.EitssCharts.updateChart(upd.id, upd);
-    },
-    handleNodeOffline: function (n) {
-      if (!autoOn || !n) return;
-      var idx = allNodes.findIndex(function (x) { return x.id === n.id; });
-      if (idx >= 0) {
-        allNodes[idx].status = 'offline';
-        delete mediaFrames[n.id];
-        delete deviceViewMode[n.id];
-        stopCameraPeriodic(n.id);
-        var stream = cameraStreams[n.id];
-        if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); delete cameraStreams[n.id]; }
-        renderDevices();
+      var updated = applyNodeUpdate(upd);
+      if (updated && String(modalNid) === String(updated.id)) {
+        window.EitssCharts && window.EitssCharts.updateChart(updated.id, updated);
       }
     },
+    handleNodeOffline: function (n) {
+      if (!autoOn || !n || n.id == null) return;
+      delete mediaFrames[n.id];
+      delete deviceViewMode[n.id];
+      stopCameraPeriodic(n.id);
+      var stream = cameraStreams[n.id];
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); delete cameraStreams[n.id]; }
+      applyNodeUpdate(Object.assign({}, n, {
+        status: 'offline',
+        media_enabled: false,
+        remote_control_enabled: false,
+      }));
+    },
     handleMediaFrame: function (d) {
-      if (!d || !d.deviceId || !d.dataUrl) return;
+      if (!d || !d.deviceId || !isSafeFrameUrl(d.dataUrl)) return;
       mediaFrames[d.deviceId] = {
         dataUrl: d.dataUrl,
         type: d.type || 'screen',
-        updatedAt: d.updatedAt ? d.updatedAt * 1000 : Date.now(),
+        updatedAt: frameTimestampMs(d.updatedAt) || Date.now(),
         source: d.source || 'agent',
+        width: d.width == null ? null : d.width,
+        height: d.height == null ? null : d.height,
+        remoteControlEnabled: d.remoteControlEnabled === true,
       };
       onMediaFrameReceived(d.deviceId);
-      if (window.EitssDeviceDetail) window.EitssDeviceDetail.onSseMediaFrame(d.deviceId, d.dataUrl);
-      var imgEl = document.getElementById('nc-screen-img-' + d.deviceId);
-      var waitEl = document.getElementById('nc-screen-wait-' + d.deviceId);
-      if (waitEl || !imgEl) renderDevices();
+      if (window.EitssDeviceDetail) window.EitssDeviceDetail.onSseMediaFrame(d.deviceId, d.dataUrl, d);
     },
+    /* ---- MeshCentral Status Handler ---- */
+    meshCentralStatus: null,
+    onMeshCentralStatus: function (data) {
+      if (!data || !data.nodes) return;
+      const statusText = data.mesh_connected
+        ? 'Connected'
+        : 'Offline (Fallback Simulasi)';
+      const statusClass = data.mesh_connected ? 'online' : 'offline';
+      const html = `<span class="status-${statusClass}">${statusText}</span>`;
+      const el = q('meshcentral-status-text');
+      if (el) el.innerHTML = html;
+      this.meshCentralStatus = data;
+      updateMeshCentralButtonState(data.mesh_connected);
+    },
+    getMeshCentralStatus: function () {
+      return this.meshCentralStatus;
+    },
+    /**
+     * Update tombol sync dan indikator status MeshCentral.
+     */
+    updateMeshCentralButtonState: function (connected) {
+      const btn = q('btn-mesh-sync');
+      if (btn) {
+        btn.disabled = !connected;
+        btn.title = connected ? 'MeshCentral terhubung' : 'MeshCenter offline - menggunakan simulasi';
+      }
+      const statusEl = q('meshcentral-status-text');
+      if (statusEl) {
+        statusEl.textContent = connected ? 'Connected' : 'Offline (Fallback Simulasi)';
+      }
+    },
+    /* ---------- End MeshCentral Status Handler ---------- */
     getMediaFrame: function (deviceId) {
       return mediaFrames[deviceId] || null;
+    },
+    isFreshMediaFrame: function (deviceId) {
+      return isFreshFrame(mediaFrames[deviceId]);
     },
     openCameraShareModal: openCameraShareModal,
     openConnectAgentModal: openConnectAgentModal,
     loadFromCache: function () {
-      try { var s = localStorage.getItem('eitss_nodes'); if (s) { allNodes = JSON.parse(s); renderDevices(); return true; } } catch (e) {}
+      try {
+        var s = localStorage.getItem('eitss_nodes');
+        if (!s) return false;
+        var cachedNodes = JSON.parse(s);
+        if (!Array.isArray(cachedNodes)) return false;
+        allNodes = cachedNodes;
+        window._allNodes = allNodes;
+        renderDevices();
+        return true;
+      } catch (e) {}
       return false;
     },
   };

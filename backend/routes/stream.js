@@ -3,6 +3,7 @@
 const express = require('express');
 const db = require('../db');
 const authSession = require('../middleware/authSession');
+const { decorate } = require('../services/agentCapabilities');
 
 const router = express.Router();
 
@@ -62,7 +63,7 @@ router.get('/api/stream', authSession, (req, res) => {
     []
   );
 
-  const enriched = nodes.map((n) => ({ ...n, status: liveStatus(n) }));
+  const enriched = nodes.map((n) => decorate({ ...n, status: liveStatus(n) }));
   res.write(`event: initial_state\ndata: ${JSON.stringify({ nodes: enriched })}\n\n`);
 
   // Keep-alive ping every 25s
