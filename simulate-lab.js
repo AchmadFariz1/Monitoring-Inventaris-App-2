@@ -1,6 +1,23 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const http = require('http');
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const idx = trimmed.indexOf('=');
+    if (idx === -1) continue;
+    const key = trimmed.slice(0, idx).trim();
+    const val = trimmed.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+    if (!(key in process.env)) process.env[key] = val;
+  }
+}
+loadEnvFile(path.join(__dirname, 'backend', '.env'));
 
 function parseArgs(argv) {
   const out = {};
@@ -19,19 +36,24 @@ function buildNodeList(args) {
   if (args.nodes) {
     return args.nodes.split(',').map(s => s.trim()).filter(Boolean);
   }
-  const count = Math.max(1, parseInt(args.count || '21', 10) || 21);
   if (args.prefix) {
+    const count = Math.max(1, parseInt(args.count || '21', 10) || 21);
     const prefix = args.prefix;
     const start = Math.max(1, parseInt(args.start || '1', 10) || 1);
     const list = [];
     for (let i = 0; i < count; i++) list.push(`${prefix}${pad2(start + i)}`);
     return list;
   }
+  // Default: semua node yang butuh simulasi agar tampil online + punya spek.
   const list = [];
-  for (let i = 1; i <= count; i++) {
-    if (i <= 20) list.push(`404-${pad2(i)}`);
-    else if (i === 21) list.push('lab-04-MS-7D45');
-    else list.push(`404-${pad2(i)}`);
+  for (let i = 1; i <= 3; i++) list.push(`ANDROID-${pad2(i)}`);
+  for (let i = 1; i <= 20; i++) list.push(`404-${pad2(i)}`);
+  list.push('lab-04-MS-7D45');
+  for (let i = 1; i <= 2; i++) list.push(`SERVER-${pad2(i)}`);
+  // --count masih didukung untuk kasus khusus (dipakai hanya bila > 26 / eksplisit).
+  const count = parseInt(args.count || '0', 10) || 0;
+  if (count > list.length) {
+    for (let i = list.length + 1; i <= count; i++) list.push(`404-${pad2(i)}`);
   }
   return list;
 }
@@ -172,6 +194,62 @@ function hexByte(n) { return pad2(Math.max(0, Math.min(255, n)).toString(16).toU
 function buildMac(index) {
   const oui = ['D8:BB:C1', 'C8:5B:76', '00:1B:21', '3C:7C:3F', 'A4:5E:60', 'F0:2F:74', '8C:16:45'][index % 7];
   return `${oui}:${hexByte(0x10 + index)}:${hexByte(0x40 + ((index * 7) % 160))}`;
+}
+
+const ANDROID_SPECS = {
+  'ANDROID-01': { os_name: 'Android 13', os_platform: 'android', architecture: 'arm64', cpu_model: 'Qualcomm Snapdragon 888', cpu_cores: 8, cpu_clock: 2.84, total_ram: 8192, total_disk: 131072, ip_address: '192.168.2.1', mac_address: 'CC:DD:EE:01:10:01', group: 'Android-Devices' },
+  'ANDROID-02': { os_name: 'Android 12', os_platform: 'android', architecture: 'arm64', cpu_model: 'MediaTek Dimensity 1200', cpu_cores: 8, cpu_clock: 3.0, total_ram: 6144, total_disk: 131072, ip_address: '192.168.2.2', mac_address: 'CC:DD:EE:02:10:02', group: 'Android-Devices' },
+  'ANDROID-03': { os_name: 'Android 11', os_platform: 'android', architecture: 'arm64', cpu_model: 'Samsung Exynos 2100', cpu_cores: 8, cpu_clock: 2.9, total_ram: 8192, total_disk: 262144, ip_address: '192.168.2.3', mac_address: 'CC:DD:EE:03:10:03', group: 'Android-Devices' },
+};
+
+const SERVER_SPECS = {
+  'SERVER-01': { os_name: 'Ubuntu Server 22.04 LTS', os_platform: 'linux', architecture: 'x64', cpu_model: 'Intel Xeon E5-2680 v4', cpu_cores: 14, cpu_clock: 2.4, total_ram: 65536, total_disk: 2097152, ip_address: '192.168.3.1', mac_address: 'DD:EE:FF:01:30:01', group: 'Server-Lab' },
+  'SERVER-02': { os_name: 'Ubuntu Server 22.04 LTS', os_platform: 'linux', architecture: 'x64', cpu_model: 'AMD EPYC 7742', cpu_cores: 64, cpu_clock: 2.25, total_ram: 131072, total_disk: 4194304, ip_address: '192.168.3.2', mac_address: 'DD:EE:FF:02:30:02', group: 'Server-Lab' },
+};
+
+function buildMobileOrServerProfile(hostname, spec) {
+  const isAndroid = spec.os_platform === 'android';
+  const osName = spec.os_name;
+  const bootTime = Math.floor(Date.now() / 1000) - (3600 * 24 + hostname.length * 1337);
+  return {
+    hostname,
+    group_name: spec.group,
+    os_name: osName,
+    os_platform: spec.os_platform,
+    architecture: spec.architecture,
+    cpu_model: spec.cpu_model,
+    cpu_cores: spec.cpu_cores,
+    cpu_clock: spec.cpu_clock,
+    total_ram: spec.total_ram,
+    total_disk: spec.total_disk,
+    ip_address: spec.ip_address,
+    mac_address: spec.mac_address,
+    details: {
+      os: {
+        name: osName,
+        version: osName.split(' ').slice(-1)[0] || '-',
+        build: isAndroid ? osName : (hostname === 'SERVER-01' ? '5.15.0-112-generic' : '6.8.0-40-generic'),
+        architecture: spec.architecture,
+        platform: isAndroid ? 'Android' : 'Linux',
+        hostname,
+        boot_time: bootTime,
+        workgroup: isAndroid ? 'mobile' : 'server.local',
+        kernel: isAndroid ? 'Linux 5.10-android' : (hostname === 'SERVER-01' ? '5.15.0-112-generic' : '6.8.0-40-generic'),
+      },
+      network: {
+        gateway: isAndroid ? '192.168.2.254' : '192.168.3.254',
+        dns: ['8.8.8.8', '1.1.1.1'],
+        primary: { iface: isAndroid ? 'wlan0' : 'eth0', name: isAndroid ? 'Wi-Fi' : 'Ethernet', ip4: spec.ip_address, mac: spec.mac_address },
+        interfaces: [{ iface: isAndroid ? 'wlan0' : 'eth0', name: isAndroid ? 'Wi-Fi' : 'Ethernet', type: isAndroid ? 'wireless' : 'wired', default: true, ip4: spec.ip_address, ip4_subnet: '255.255.255.0', mac: spec.mac_address, gateway: isAndroid ? '192.168.2.254' : '192.168.3.254', dns: ['8.8.8.8', '1.1.1.1'] }],
+      },
+      bios: { vendor: isAndroid ? 'OEM Firmware' : 'American Megatrends International, LLC.', version: isAndroid ? '1.0.0' : '2.10', release_date: isAndroid ? '2023-01-01' : '2022-06-01', mode: 'UEFI' },
+      motherboard: { manufacturer: isAndroid ? 'OEM' : (hostname === 'SERVER-01' ? 'Dell Inc.' : 'Supermicro'), model: isAndroid ? spec.cpu_model : (hostname === 'SERVER-01' ? 'PowerEdge R640' : 'H12SSL-i'), version: '1.0', serial: `SIM-${hostname}` },
+      cpu: { manufacturer: spec.cpu_model.split(' ')[0], model: spec.cpu_model, cores: spec.cpu_cores, physical_cores: isAndroid ? spec.cpu_cores : Math.max(2, Math.floor(spec.cpu_cores / 2)), clock_ghz: spec.cpu_clock, socket: isAndroid ? 'SoC' : 'LGA3647', cache_l2_kb: 2048, cache_l3_kb: 16384 },
+      gpu: [{ vendor: isAndroid ? 'Integrated' : 'ASPEED', model: isAndroid ? 'Adreno/Mali Integrated' : 'ASPEED Graphics', vram_mb: isAndroid ? 512 : 256, bus: 'Integrated', vram_dynamic: true }],
+      memory: { total_mb: spec.total_ram, modules: [{ bank: 'BANK 0', size_mb: spec.total_ram, speed_mhz: isAndroid ? 4266 : 3200, type: isAndroid ? 'LPDDR5' : 'DDR4', manufacturer: isAndroid ? 'Samsung' : 'Micron', part_number: 'SIM-MEM', form_factor: isAndroid ? 'BGA' : 'RDIMM' }] },
+      storage: { total_mb: spec.total_disk, drives: [{ device: isAndroid ? '/dev/block/sda' : '/dev/sda', name: isAndroid ? 'UFS Storage' : 'Enterprise SSD', type: isAndroid ? 'UFS' : 'SSD', interface_type: isAndroid ? 'UFS 3.1' : 'SATA III', size_mb: spec.total_disk, vendor: isAndroid ? 'Samsung' : 'Intel', serial: `SIM-DISK-${hostname}`, firmware: '1.0', smart_status: 'OK' }], volumes: [{ fs: isAndroid ? '/data' : '/dev/sda1', mount: isAndroid ? '/data' : '/', type: isAndroid ? 'f2fs' : 'ext4', size_mb: spec.total_disk, used_mb: Math.round(spec.total_disk * 0.45), free_mb: Math.round(spec.total_disk * 0.55), use_percent: 45.0 }] },
+    },
+  };
 }
 
 const LAB_404_SPECS = {
@@ -559,6 +637,16 @@ const state = {};
 const profiles = {};
 const appliedRefs = [];
 nodes.forEach((hostname, index) => {
+  if (ANDROID_SPECS[hostname]) {
+    profiles[hostname] = buildMobileOrServerProfile(hostname, ANDROID_SPECS[hostname]);
+    appliedRefs.push(`${hostname}->ANDROID`);
+    return;
+  }
+  if (SERVER_SPECS[hostname]) {
+    profiles[hostname] = buildMobileOrServerProfile(hostname, SERVER_SPECS[hostname]);
+    appliedRefs.push(`${hostname}->SERVER`);
+    return;
+  }
   const refKey = referenceMap[hostname] || (LAB_404_SPECS[hostname] ? hostname : null);
   if (refKey) {
     const refProfile = buildLab404Profile(hostname, index, refKey);
@@ -573,7 +661,7 @@ nodes.forEach((hostname, index) => {
 });
 
 console.log(`[simulate-lab] Single-process mode: ${nodes.length} node simulasi (profil hardware unik per node)`);
-console.log(`[simulate-lab] Server: ${server} | Group: ${group} | Interval: ${intervalSec}s | Stagger: ${staggerMs}ms | Media: false`);
+console.log(`[simulate-lab] Server: ${server} | Default Group: ${group} | Interval: ${intervalSec}s | Stagger: ${staggerMs}ms | Media: false`);
 console.log(`[simulate-lab] Mapping referensi: ${appliedRefs.join(', ') || '-'}`);
 console.log(`[simulate-lab] Contoh node: ${nodes[0]} -> IP ${profiles[nodes[0]].ip_address} | ${profiles[nodes[0]].os_name} | ${profiles[nodes[0]].cpu_model}`);
 
@@ -624,18 +712,25 @@ async function heartbeat(hostname) {
   state[hostname] = st;
   try {
     const res = await postJson('/api/heartbeat', {
-      groupName: group,
+      groupName: profile.group_name || group,
       inventory: profile,
       telemetry: fakeTelemetry(hostname),
     });
     if (res.status === 200 && res.body.success) {
       st.fails = 0;
+      st.nodeId = res.body.nodeId || st.nodeId || null;
       return true;
     }
     st.fails += 1;
+    if (st.fails === 1 || st.fails % 10 === 0) {
+      console.warn(`[simulate-lab] Heartbeat gagal ${hostname}: HTTP ${res.status} ${res.body && res.body.message ? '- ' + res.body.message : ''}`.trim());
+    }
     return false;
-  } catch (_err) {
+  } catch (err) {
     st.fails += 1;
+    if (st.fails === 1 || st.fails % 10 === 0) {
+      console.warn(`[simulate-lab] Heartbeat error ${hostname}: ${err.message}`);
+    }
     return false;
   }
 }

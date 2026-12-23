@@ -1,4 +1,4 @@
-﻿/* =====================================================================
+/* =====================================================================
    device-detail.js  -  7-Tab Device Detail View  (EITSS/MeshCentral)
    Opens as full-page view when a node card is clicked.
 ===================================================================== */
@@ -15,6 +15,9 @@
   var remoteMoveLastAt  = 0;
   var remoteMoveTimer   = null;
   var remotePendingPoint = null;
+  var termConnected     = false;
+  var terminalHistory   = [];
+  var termCurrentInput  = '';
 
   var REAL_FRAME_FRESH_MS = 15000;
   var REMOTE_MOVE_INTERVAL_MS = 40;
@@ -742,29 +745,7 @@
     if (!currentNode || screenPollTimer) return;
     var isSim = isSimulatedLabNode(currentNode);
     setScreenConnectButton(true);
-    
-    // Cek status MeshCentral
-    var meshConnected = false;
-    if (currentNode && currentNode.mesh_connected === true) {
-      meshConnected = true;
-    }
-    
-    if (isSim && meshConnected) {
-      // Gunakan MeshCentral stream untuk node simulasi ketika terhubung
-      var meshUrl = getMeshCentralDesktopUrl(currentNode);
-      if (meshUrl) {
-        showMeshCentralStream(meshUrl);
-        screenPollTimer = setInterval(function() {
-          // Periksa koneksi MeshCentral setiap interval
-          if (!isMeshCentralConnected()) {
-            resetScreenView();
-            return;
-          }
-        }, 10000);
-        return;
-      }
-    }
-    
+
     if (isSim) {
       var cached = getDisplayFrameForNode(currentNode);
       if (cached) {
@@ -772,10 +753,14 @@
       } else {
         showSimDesktop(currentNode);
       }
-    } else {
-      setScreenStatus('Connecting\u2026');
+      screenPollTimer = setInterval(fetchAndShowScreen, 3000);
+      fetchAndShowScreen();
+      updateRemoteControlState();
+      return;
     }
-    screenPollTimer = setInterval(fetchAndShowScreen, isSim ? 3000 : 5000);
+
+    setScreenStatus('Connecting\u2026');
+    screenPollTimer = setInterval(fetchAndShowScreen, 5000);
     fetchAndShowScreen();
     updateRemoteControlState();
   }
@@ -1636,6 +1621,12 @@ function resetTerminalView() {
   }
   setTerminalStatus('Disconnected');
 }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wireEvents);
+  } else {
+    wireEvents();
+  }
 
   /* Public API */
   window.EitssDeviceDetail = {

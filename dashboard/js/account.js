@@ -196,8 +196,21 @@ function wireLinks(){
   /* Delete account */
   q('link-delete')&&q('link-delete').addEventListener('click',function(e){
     e.preventDefault();
-    if(!confirm('Hapus akun? Tidak dapat dibatalkan.'))return;
-    showInline('<div class="inf-card"><p>Fitur delete dinonaktifkan pada mode demo.</p></div>');
+    showInline(
+      '<div class="inf-card"><h4>Hapus Akun</h4>'+
+      '<p style="font-size:12px;color:#6b7280;margin:6px 0">Tindakan ini tidak dapat dibatalkan.</p>'+
+      '<div style="display:flex;gap:8px;align-items:center">'+
+        '<button class="tb-btn tb-disconnect" id="il-del-confirm">Hapus Akun</button>'+
+        '<button class="tb-btn tb-plain" id="il-del-cancel">Batal</button>'+
+      '</div>'+
+      '<div id="il-del-fb" style="font-size:12px;margin-top:6px;min-height:14px"></div>'+
+      '</div>'
+    );
+    q('il-del-cancel')&&q('il-del-cancel').addEventListener('click',function(){ showInline(''); });
+    q('il-del-confirm')&&q('il-del-confirm').addEventListener('click',function(){
+      var fb=q('il-del-fb');
+      if(fb){ fb.textContent='Fitur hapus akun dinonaktifkan pada mode demo.'; fb.style.color='#92400e'; }
+    });
   });
 
   /* Create login token */
@@ -233,9 +246,115 @@ function wireLinks(){
   });
 
   /* Icons Customization */
+  function applyCustomIcons() {
+    var icons = {};
+    try { icons = JSON.parse(localStorage.getItem('eitss_custom_icons') || '{}'); } catch (e) { icons = {}; }
+    var map = {
+      devices: { link: document.querySelector('.nav-link[data-page="devices"]'), fallback: '🖥️' },
+      account: { link: document.querySelector('.nav-link[data-page="account"]'), fallback: '👤' },
+      events:  { link: document.querySelector('.nav-link[data-page="events"]'),  fallback: '📝' }
+    };
+    Object.keys(map).forEach(function (key) {
+      var item = map[key];
+      if (!item.link) return;
+      var iconSpan = item.link.querySelector('.nav-icon');
+      if (!iconSpan) return;
+      var url = typeof icons[key] === 'string' ? icons[key] : '';
+      if (url) {
+        iconSpan.innerHTML = '<img src="' + esc(url) + '" alt="" style="width:18px;height:18px;object-fit:contain;vertical-align:middle">';
+      } else {
+        iconSpan.textContent = item.fallback;
+      }
+    });
+  }
+
+  function openIconsModal() {
+    var m = q('modal-icons-customization');
+    if (!m) {
+      showInline('<div class="inf-card"><p>Modal Icons Customization tidak ditemukan.</p></div>');
+      return;
+    }
+    var icons = {};
+    try { icons = JSON.parse(localStorage.getItem('eitss_custom_icons') || '{}'); } catch (e) { icons = {}; }
+    ['devices','account','events'].forEach(function (key) {
+      var input = q('icon-url-' + key);
+      var preview = q('icon-preview-' + key);
+      if (input) input.value = icons[key] || '';
+      if (preview) {
+        if (icons[key]) { preview.src = icons[key]; preview.style.display = 'inline-block'; }
+        else { preview.removeAttribute('src'); preview.style.display = 'none'; }
+      }
+      var file = q('icon-file-' + key);
+      if (file) file.value = '';
+    });
+    var fb = q('icons-custom-feedback');
+    if (fb) { fb.textContent = ''; fb.className = 'rds-feedback'; fb.style.display = 'none'; }
+    m.style.display = 'flex';
+  }
+
+  function closeIconsModal() {
+    var m = q('modal-icons-customization');
+    if (m) m.style.display = 'none';
+  }
+
+  function wireIconsModal() {
+    var m = q('modal-icons-customization');
+    if (!m) return;
+    q('btn-close-icons') && q('btn-close-icons').addEventListener('click', closeIconsModal);
+    q('btn-cancel-icons') && q('btn-cancel-icons').addEventListener('click', closeIconsModal);
+    m.addEventListener('click', function (e) { if (e.target === m) closeIconsModal(); });
+
+    ['devices','account','events'].forEach(function (key) {
+      var uploadBtn = q('icon-upload-' + key);
+      var fileInput = q('icon-file-' + key);
+      var urlInput = q('icon-url-' + key);
+      var preview = q('icon-preview-' + key);
+      if (uploadBtn && fileInput) {
+        uploadBtn.addEventListener('click', function () { fileInput.click(); });
+        fileInput.addEventListener('change', function () {
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          var okType = /image\/(svg\+xml|png|jpeg)/.test(file.type);
+          if (!okType) {
+            var fb = q('icons-custom-feedback');
+            if (fb) { fb.textContent = 'Format harus SVG, PNG, atau JPEG.'; fb.className = 'rds-feedback error'; fb.style.display = 'block'; }
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function () {
+            if (urlInput) urlInput.value = String(reader.result || '');
+            if (preview) { preview.src = String(reader.result || ''); preview.style.display = 'inline-block'; }
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+      if (urlInput && preview) {
+        urlInput.addEventListener('input', function () {
+          var v = urlInput.value.trim();
+          if (v) { preview.src = v; preview.style.display = 'inline-block'; }
+          else { preview.removeAttribute('src'); preview.style.display = 'none'; }
+        });
+      }
+    });
+
+    q('btn-ok-icons') && q('btn-ok-icons').addEventListener('click', function () {
+      var icons = {};
+      ['devices','account','events'].forEach(function (key) {
+        var input = q('icon-url-' + key);
+        var v = input ? input.value.trim() : '';
+        if (v) icons[key] = v;
+      });
+      try { localStorage.setItem('eitss_custom_icons', JSON.stringify(icons)); } catch (e) {}
+      applyCustomIcons();
+      var fb = q('icons-custom-feedback');
+      if (fb) { fb.textContent = 'Ikon berhasil disimpan.'; fb.className = 'rds-feedback success'; fb.style.display = 'block'; }
+      setTimeout(closeIconsModal, 500);
+    });
+  }
+
   q('link-icons')&&q('link-icons').addEventListener('click',function(e){
     e.preventDefault();
-    showInline('<div class="inf-card"><p>Icons Customization — coming soon.</p></div>');
+    openIconsModal();
   });
 }
 
@@ -262,12 +381,31 @@ window.EitssAccount={
 
     /* New group button */
     q('btn-new-group')&&q('btn-new-group').addEventListener('click',function(){
-      var name=window.prompt('Nama grup baru (misal: LAB-405):');
-      if(!name||!name.trim())return;
-      fetch('/api/groups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.trim()})})
-      .then(function(r){
-        if(r.ok){loadGroups();window.EitssDevices&&window.EitssDevices.loadDevices();}
-        else if(r.status===403)showToast('Izin ditolak.');
+      showInline(
+        '<div class="inf-card"><h4>Grup Baru</h4>'+
+        '<div style="display:flex;gap:8px;align-items:center">'+
+          '<input type="text" id="il-new-group-name" class="tb-filter" placeholder="Nama grup baru (misal: LAB-405)" style="flex:1">'+
+          '<button class="tb-btn tb-connect" id="il-new-group-save">Buat</button>'+
+          '<button class="tb-btn tb-plain" id="il-new-group-cancel">Batal</button>'+
+        '</div>'+
+        '<div id="il-new-group-fb" style="font-size:12px;margin-top:6px;min-height:14px"></div>'+
+        '</div>'
+      );
+      q('il-new-group-cancel')&&q('il-new-group-cancel').addEventListener('click',function(){ showInline(''); });
+      q('il-new-group-save')&&q('il-new-group-save').addEventListener('click',function(){
+        var nameEl=q('il-new-group-name');
+        var name=nameEl?nameEl.value.trim():'';
+        var fb=q('il-new-group-fb');
+        if(!name){ if(fb){fb.textContent='Nama grup wajib diisi.'; fb.style.color='#dc2626';} return; }
+        fetch('/api/groups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
+        .then(function(r){
+          if(r.ok){
+            loadGroups();window.EitssDevices&&window.EitssDevices.loadDevices();
+            if(fb){fb.textContent='Grup dibuat.'; fb.style.color='#16a34a';}
+            setTimeout(function(){ showInline(''); }, 500);
+          } else if(r.status===403){ showToast('Izin ditolak.'); }
+          else { return r.json().then(function(d){ if(fb){fb.textContent=(d&&d.message)||'Gagal membuat grup.'; fb.style.color='#dc2626';} }).catch(function(){ if(fb){fb.textContent='Gagal membuat grup.'; fb.style.color='#dc2626';} }); }
+        }).catch(function(){ if(fb){fb.textContent='Gagal membuat grup.'; fb.style.color='#dc2626';} });
       });
     });
 
@@ -279,8 +417,8 @@ window.EitssAccount={
       var rds = {};
       try { rds = JSON.parse(localStorage.getItem('eitss_rds_settings') || '{}'); } catch(e) {}
       if (q('rds-quality'))    q('rds-quality').value    = rds.quality    || '20';
-      if (q('rds-scaling'))    q('rds-scaling').value    = rds.scaling    || '12.5';
-      if (q('rds-framerate'))  q('rds-framerate').value  = rds.framerate  || 'very-slow';
+      if (q('rds-scaling'))    q('rds-scaling').value    = rds.scaling    || '100';
+      if (q('rds-framerate'))  q('rds-framerate').value  = rds.framerate  || 'medium';
       if (q('rds-encoding'))   q('rds-encoding').value   = rds.encoding   || 'webp';
     }
 
@@ -336,8 +474,8 @@ window.EitssAccount={
     q('btn-rds-ok') && q('btn-rds-ok').addEventListener('click', function() {
       var settings = {
         quality:   q('rds-quality')   ? q('rds-quality').value   : '20',
-        scaling:   q('rds-scaling')   ? q('rds-scaling').value   : '12.5',
-        framerate: q('rds-framerate') ? q('rds-framerate').value : 'very-slow',
+        scaling:   q('rds-scaling')   ? q('rds-scaling').value   : '100',
+        framerate: q('rds-framerate') ? q('rds-framerate').value : 'medium',
         encoding:  q('rds-encoding')  ? q('rds-encoding').value  : 'webp',
       };
       try { localStorage.setItem('eitss_rds_settings', JSON.stringify(settings)); } catch(e) {}
@@ -381,6 +519,8 @@ window.EitssAccount={
         });
     });
 
+    wireIconsModal();
+    applyCustomIcons();
     loadSettings();
     loadGroups();
   },
@@ -388,6 +528,8 @@ window.EitssAccount={
   loadSettings:loadSettings,
   applyTheme:applyTheme,
   showToast:showToast,
+  applyCustomIcons:applyCustomIcons,
 };
 })();
+
 

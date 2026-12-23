@@ -1,4 +1,4 @@
-/* ═══════════════════════════════════════════════════════
+﻿/* ═══════════════════════════════════════════════════════
    DEVICES.CSS  —  My Devices & Group Detail (EITSS / MeshCentral)
 ═══════════════════════════════════════════════════════ */
 
@@ -473,27 +473,35 @@
   display: none;
 }
 
-.nc-list-os {
-  display: none;
-  flex: 1;
-  font-size: 12px;
-  color: #333333;
-  padding: 0 12px;
-}
-
-.nc-list-status {
+.nc-list-user,.nc-list-ip,.nc-list-os,.nc-list-conn,.nc-list-status {
   display: none;
   font-size: 12px;
   color: #333333;
-  min-width: 70px;
-  text-align: right;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.nc-list-user { width: 110px; flex-shrink: 0; }
+.nc-list-ip { width: 120px; flex-shrink: 0; }
+.nc-list-os { flex: 1; min-width: 140px; }
+.nc-list-conn { width: 110px; flex-shrink: 0; }
+.nc-list-status { width: 90px; flex-shrink: 0; text-align: right; }
 
+.devices-container.view-list .nc-list-user,
+.devices-container.view-list .nc-list-ip,
 .devices-container.view-list .nc-list-os,
+.devices-container.view-list .nc-list-conn,
 .devices-container.view-list .nc-list-status,
+.devices-container.view-compact .nc-list-user,
+.devices-container.view-compact .nc-list-ip,
 .devices-container.view-compact .nc-list-os,
+.devices-container.view-compact .nc-list-conn,
 .devices-container.view-compact .nc-list-status,
+.devices-container.view-detailed .nc-list-user,
+.devices-container.view-detailed .nc-list-ip,
 .devices-container.view-detailed .nc-list-os,
+.devices-container.view-detailed .nc-list-conn,
 .devices-container.view-detailed .nc-list-status {
   display: block;
 }
@@ -683,18 +691,23 @@
   border-top: 1px solid #cccccc;
   flex-shrink: 0;
 }
-.nc-log-btn {
+.nc-log-btn,.nc-group-action-btn {
   background: #2b579a;
   color: #ffffff;
   border: 1px solid #1e4278;
   border-radius: 3px;
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 12px;
+  padding: 3px 10px;
   cursor: pointer;
   line-height: 1.4;
 }
-.nc-log-btn:hover { background: #1e4278; }
+.nc-log-btn:hover,.nc-group-action-btn:hover { background: #1e4278; }
+.nc-group-action-btn { display: none; }
+.devices-container.view-list .nc-group-action-btn,
+.devices-container.view-compact .nc-group-action-btn,
+.devices-container.view-detailed .nc-group-action-btn { display: inline-flex; }
+.devices-container.view-list .nc-actions { gap: 6px; }
 
 .devices-container.view-list .nc-actions,
 .devices-container.view-compact .nc-actions,

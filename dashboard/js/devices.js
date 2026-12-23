@@ -1,4 +1,4 @@
-(function () {
+﻿(function () {
   'use strict';
 
   /* Unregister old service workers so latest JS/CSS always loads */
@@ -339,8 +339,14 @@
       }
     }
 
+    var listUser = card.querySelector('.nc-list-user');
+    if (listUser) listUser.textContent = node.username || node.user || '-';
+    var listIp = card.querySelector('.nc-list-ip');
+    if (listIp) listIp.textContent = node.ip_address || '-';
     var listOs = card.querySelector('.nc-list-os');
     if (listOs) listOs.textContent = node.os_name || node.os_platform || '-';
+    var listConn = card.querySelector('.nc-list-conn');
+    if (listConn) listConn.textContent = node.agent_type || (online ? 'Agent' : '-');
     var listStatus = card.querySelector('.nc-list-status');
     if (listStatus) {
       listStatus.textContent = online ? 'Powered' : 'Offline';
@@ -397,9 +403,15 @@
         '<div class="nc-disconnected-txt nc-screen-wait" hidden></div>' +
         '<div class="nc-disconnected-txt" hidden>Disconnected</div>' +
       '</div>' +
+      '<div class="nc-list-user"></div>' +
+      '<div class="nc-list-ip"></div>' +
       '<div class="nc-list-os"></div>' +
+      '<div class="nc-list-conn"></div>' +
       '<div class="nc-list-status"></div>' +
-      '<div class="nc-actions"><button type="button" class="nc-log-btn" title="Riwayat log">Log</button></div>';
+      '<div class="nc-actions">' +
+        '<button type="button" class="nc-group-action-btn" title="Group Action">Group Action</button>' +
+        '<button type="button" class="nc-log-btn" title="Riwayat log">Log</button>' +
+      '</div>';
 
     card.addEventListener('click', function () {
       var latest = currentNode(node.id, node);
@@ -409,6 +421,11 @@
     card.querySelector('.nc-log-btn').addEventListener('click', function (event) {
       event.stopPropagation();
       openDeviceLog(currentNode(node.id, node));
+    });
+    var gaBtn = card.querySelector('.nc-group-action-btn');
+    if (gaBtn) gaBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      openGroupDetail((currentNode(node.id, node).group_name || 'Ungrouped'));
     });
     card.querySelectorAll('.nc-view-btn').forEach(function (button) {
       button.addEventListener('click', function (event) {
