@@ -400,11 +400,11 @@
                   </table>
                 </div>
                 <div class="dd-bottom-links">
-                  <a href="#" class="dd-link">Interfaces</a>
-                  <a href="#" class="dd-link">MeshCmd</a>
-                  <a href="#" class="dd-link">RDP</a>
-                  <a href="#" class="dd-link">Web-VNC</a>
-                  <a href="#" class="dd-link">Web-RDP</a>
+                  <a href="#" class="dd-link" id="dd-link-interfaces">Interfaces</a>
+                  <a href="#" class="dd-link" id="dd-link-meshcmd">MeshCmd</a>
+                  <a href="#" class="dd-link" id="dd-link-rdp">RDP</a>
+                  <a href="#" class="dd-link" id="dd-link-web-vnc">Web-VNC</a>
+                  <a href="#" class="dd-link" id="dd-link-web-rdp">Web-RDP</a>
                 </div>
                 <div class="dd-section-label">User Authorizations</div>
                 <div class="dd-user-auth">No users with special device permissions.</div>
@@ -445,7 +445,7 @@
             <div class="dd-desktop-toolbar">
               <div class="dd-dtb-left">
                 <div class="dd-dropdown-grp">
-                  <button type="button" class="dd-connect-btn" id="dd-btn-connect-screen">Connect</button>
+                  <button type="button" class="dd-connect-btn" id="dd-btn-connect-screen" title="Connect using MeshAgent remote desktop">Connect</button>
                   <button type="button" class="dd-connect-caret" aria-label="Opsi koneksi layar">&#9662;</button>
                 </div>
                 <div class="dd-dropdown-grp">
@@ -1136,6 +1136,31 @@
     </div>
   </div>
 
+
+  <!-- Modal: RDP Connect -->
+  <div id="modal-rdp-connect" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rdp-modal-title" style="max-width:520px;">
+      <div class="modal-head">
+        <h3 class="modal-title" id="rdp-modal-title">RDP Connect</h3>
+        <button type="button" class="modal-close" id="btn-close-rdp-modal" aria-label="Tutup">&#10005;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:140px 1fr;gap:8px 12px;font-size:13px;align-items:center;">
+          <div style="color:var(--muted,#666);">Target</div><div id="rdp-target-host" style="font-weight:600;">-</div>
+          <div style="color:var(--muted,#666);">Target IP</div><div id="rdp-target-ip">-</div>
+          <div style="color:var(--muted,#666);">Port</div><div id="rdp-target-port">3389</div>
+          <div style="color:var(--muted,#666);">Status Cek Port</div>
+          <div><span id="rdp-port-status" style="display:inline-block;padding:2px 10px;border-radius:999px;background:#e5e7eb;color:#374151;font-size:12px;font-weight:600;">Memeriksa...</span></div>
+        </div>
+        <div id="rdp-status-message" style="margin-top:12px;font-size:12px;color:var(--muted,#666);line-height:1.5;">Mengecek konektivitas TCP port 3389...</div>
+        <div id="rdp-sim-note" style="margin-top:10px;padding:10px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-size:12px;border-radius:4px;display:none;"></div>
+      </div>
+      <div class="modal-foot" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="button" class="btn" id="btn-rdp-download">Download File .rdp</button>
+        <button type="button" class="btn btn-primary" id="btn-rdp-web-sim">Buka Web-RDP (Mode Simulasi)</button>
+      </div>
+    </div>
+  </div>
   <!-- Device Camera Share Modal (browser getUserMedia) -->
   <div id="modal-camera-share" class="modal-bg" style="display:none">
     <div class="modal modal-lg camera-share-modal">
@@ -1458,6 +1483,39 @@
       <div class="modal-ft">
         <button type="button" class="tb-btn tb-plain" id="btn-close-connect-agent2">Tutup</button>
       </div>
+    </div>
+  </div>
+
+  <!-- RDP Credentials Modal -->
+  <div id="modal-rdp-credentials" class="modal-bg" style="display:none">
+    <div class="modal rdp-cred-modal">
+      <div class="rdp-cred-hd">
+        <span class="rdp-cred-title">RDP Credentials</span>
+        <button type="button" class="rdp-cred-close" id="btn-close-rdp-cred" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-rdp-credentials">
+        <div class="rdp-cred-bd">
+          <div class="rdp-cred-field">
+            <label for="rdp-cred-domain">Domain</label>
+            <input type="text" id="rdp-cred-domain" placeholder="Domain" autocomplete="off">
+          </div>
+          <div class="rdp-cred-field">
+            <label for="rdp-cred-user">Username</label>
+            <input type="text" id="rdp-cred-user" placeholder="Username" autocomplete="username">
+          </div>
+          <div class="rdp-cred-field">
+            <label for="rdp-cred-pass">Password</label>
+            <input type="password" id="rdp-cred-pass" placeholder="Password" autocomplete="current-password">
+          </div>
+          <label class="rdp-cred-remember">
+            <input type="checkbox" id="rdp-cred-remember"> Remember credentials
+          </label>
+        </div>
+        <div class="rdp-cred-ft">
+          <button type="button" class="rdp-cred-cancel" id="btn-cancel-rdp-cred">Cancel</button>
+          <button type="submit" class="rdp-cred-ok" id="btn-ok-rdp-cred">OK</button>
+        </div>
+      </form>
     </div>
   </div>
 

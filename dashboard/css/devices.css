@@ -1,4 +1,4 @@
-﻿/* ═══════════════════════════════════════════════════════
+/* ═══════════════════════════════════════════════════════
    DEVICES.CSS  —  My Devices & Group Detail (EITSS / MeshCentral)
 ═══════════════════════════════════════════════════════ */
 
@@ -680,6 +680,96 @@
   .gd-charts-grid { grid-template-columns: repeat(2, 1fr); }
   .gd-zebra-row { grid-template-columns: 1fr 1fr; }
 }
+
+/* RDP Credentials Modal */
+.rdp-cred-modal {
+  width: 380px;
+  max-width: 94vw;
+  border-radius: 4px;
+  overflow: hidden;
+  padding: 0;
+  background: #ffffff;
+}
+.rdp-cred-hd {
+  background: #003366;
+  color: #ffffff;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rdp-cred-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+.rdp-cred-close {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.rdp-cred-bd {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #ffffff;
+}
+.rdp-cred-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rdp-cred-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #333333;
+}
+.rdp-cred-field input {
+  padding: 6px 8px;
+  border: 1px solid #cccccc;
+  border-radius: 3px;
+  font-size: 13px;
+}
+.rdp-cred-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #333333;
+  cursor: pointer;
+  margin-top: 2px;
+}
+.rdp-cred-ft {
+  padding: 10px 16px 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  background: #f8f9fa;
+  border-top: 1px solid #e5e7eb;
+}
+.rdp-cred-cancel {
+  padding: 6px 14px;
+  background: #ffffff;
+  color: #333333;
+  border: 1px solid #cccccc;
+  border-radius: 3px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rdp-cred-ok {
+  padding: 6px 16px;
+  background: #2f6df6;
+  color: #ffffff;
+  border: none;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rdp-cred-ok:hover { background: #1d5ae0; }
 
 /* ── Device Log button (per card) ─────────────────────── */
 .nc-actions {

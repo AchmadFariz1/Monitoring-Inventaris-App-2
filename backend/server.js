@@ -133,6 +133,24 @@ app.use((req, res, next) => {
   next();
 });
 
+// Unmatched routes: API paths always receive JSON (never Express HTML 404).
+app.use((req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ success: false, error: 'Endpoint tidak ditemukan: ' + req.path });
+  }
+  res.status(404).send('Not Found');
+});
+
+// Error handler: API paths must always receive JSON, even on uncaught errors.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (req.path && req.path.startsWith('/api/')) {
+    return res.status(err.status || 500).json({ success: false, error: (err && err.message) || 'Internal server error' });
+  }
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).send((err && err.message) || 'Internal Server Error');
+});
+
 // Ensure configured API_KEY exists and is active in api_keys
 function ensureConfiguredApiKey() {
   const envKey = process.env.API_KEY;

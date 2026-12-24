@@ -707,7 +707,10 @@
   }
   function setScreenConnectButton(active) {
     var btn = q('dd-btn-connect-screen');
-    if (btn) btn.textContent = active ? 'Disconnect' : 'Connect';
+    if (btn) {
+      btn.textContent = active ? 'Disconnect' : 'Connect';
+      btn.style.background = active ? '#dc2626' : '';
+    }
   }
   function resetScreenView() {
     stopScreenPoll();
@@ -726,43 +729,70 @@
     updateRemoteControlState();
   }
   function showSimPausedOverlay() {
-    stopScreenPoll();
-    currentScreenMeta = null;
-    remoteLastPoint = null;
+    resetScreenView();
+  }
+  function connectMeshAgentDesktop() {
+    if (!currentNode) return;
+    var nodeId = currentNode.id;
+    var hint = q('dd-screen-hint');
+    var overlay = q('dd-screen-overlay');
     var canvas = q('dd-sim-canvas');
     if (canvas) canvas.style.display = 'none';
-    var img = q('dd-screen-img');
-    if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
-    var overlay = q('dd-screen-overlay');
     if (overlay) overlay.style.display = 'flex';
-    var hint = q('dd-screen-hint');
-    if (hint) hint.textContent = 'Simulasi dijeda. Klik Connect untuk melanjutkan.';
-    setScreenStatus('Disconnected');
-    setScreenConnectButton(false);
-    updateRemoteControlState();
+    if (hint) hint.textContent = 'Menghubungkan ke MeshAgent remote desktop...';
+    setScreenStatus('Connecting...');
+
+    fetch('/api/devices/' + encodeURIComponent(nodeId) + '/desktop', { credentials: 'same-origin' })
+      .then(function (r) {
+        return r.text().then(function (text) {
+          var data = null;
+          try { data = JSON.parse(text); } catch (e) { data = null; }
+          if (!data || typeof data !== 'object') {
+            return { ok: r.ok, status: r.status, data: { success: false, message: 'Respons backend tidak valid.' } };
+          }
+          return { ok: r.ok, status: r.status, data: data };
+        });
+      })
+      .then(function (res) {
+        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
+        if (!res.ok || !res.data || !res.data.success) {
+          stopScreenPoll();
+          var rawMsg = (res.data && (res.data.message || res.data.error)) || 'MeshAgent unreachable: pastikan MESHCENTRAL_URL dan agent aktif.';
+          var errMsg = rawMsg;
+          if (res.status && res.status >= 400) errMsg = 'HTTP ' + res.status + ': ' + rawMsg;
+          if (overlay) overlay.style.display = 'flex';
+          if (hint) hint.textContent = errMsg;
+          setScreenStatus('Disconnected');
+          setScreenConnectButton(false);
+          return;
+        }
+        setScreenStatus('Connected');
+        setScreenConnectButton(true);
+        if (hint) {
+          if (res.data.sessionUrl) {
+            hint.innerHTML = 'MeshAgent Connected. <a href="' + esc(res.data.sessionUrl) + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline">Buka Desktop MeshCentral</a>';
+          } else {
+            hint.textContent = 'Connected to MeshAgent remote desktop.';
+          }
+        }
+        if (!screenPollTimer) {
+          screenPollTimer = setInterval(fetchAndShowScreen, 4000);
+          fetchAndShowScreen();
+        }
+        updateRemoteControlState();
+      })
+      .catch(function () {
+        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
+        stopScreenPoll();
+        if (overlay) overlay.style.display = 'flex';
+        if (hint) hint.textContent = 'MeshAgent unreachable: gagal menghubungi backend.';
+        setScreenStatus('Disconnected');
+        setScreenConnectButton(false);
+      });
   }
   function startScreenPoll() {
     if (!currentNode || screenPollTimer) return;
-    var isSim = isSimulatedLabNode(currentNode);
-    setScreenConnectButton(true);
-
-    if (isSim) {
-      var cached = getDisplayFrameForNode(currentNode);
-      if (cached) {
-        showScreenImg(cached.dataUrl, cached);
-      } else {
-        showSimDesktop(currentNode);
-      }
-      screenPollTimer = setInterval(fetchAndShowScreen, 3000);
-      fetchAndShowScreen();
-      updateRemoteControlState();
-      return;
-    }
-
-    setScreenStatus('Connecting\u2026');
-    screenPollTimer = setInterval(fetchAndShowScreen, 5000);
-    fetchAndShowScreen();
-    updateRemoteControlState();
+    connectMeshAgentDesktop();
   }
   function stopScreenPoll() {
     if (screenPollTimer) { clearInterval(screenPollTimer); screenPollTimer = null; }
@@ -1240,21 +1270,15 @@
       btn.addEventListener('click', hideDetailView);
     });
 
-    // Desktop: Connect / Disconnect screen view & simulation
+    // Desktop: Connect / Disconnect real MeshAgent remote desktop
     var connBtn = q('dd-btn-connect-screen');
     if (connBtn) connBtn.addEventListener('click', function () {
       if (!currentNode) return;
-      var isSim = isSimulatedLabNode(currentNode);
-      if (isSim) {
-        if (screenPollTimer) {
-          showSimPausedOverlay();
-          return;
-        }
-        startScreenPoll();
+      if (screenPollTimer) {
+        resetScreenView();
         return;
       }
-      setScreenStatus('Connecting\u2026');
-      startScreenPoll();
+      connectMeshAgentDesktop();
     });
 
 // Desktop: Share Camera button
@@ -1266,42 +1290,202 @@
       }
     });
 
-    // Desktop: RDP Connect button
+    // RDP Connect (Desktop button + General links)
+    function setRdpStatus(text, tone) {
+      var el = q('rdp-port-status');
+      if (!el) return;
+      el.textContent = text;
+      var map = {
+        checking: { bg: '#fef3c7', fg: '#92400e' },
+        open: { bg: '#d1fae5', fg: '#065f46' },
+        closed: { bg: '#fee2e2', fg: '#991b1b' },
+        sim: { bg: '#dbeafe', fg: '#1e40af' }
+      };
+      var c = map[tone] || { bg: '#e5e7eb', fg: '#374151' };
+      el.style.background = c.bg; el.style.color = c.fg;
+    }
+    function openRdpModal() {
+      if (!currentNode) return;
+      var modal = q('modal-rdp-connect');
+      var host = currentNode.hostname || 'device';
+      var ip = currentNode.ip_address || currentNode.hostname || '-';
+      if (q('rdp-target-host')) q('rdp-target-host').textContent = host;
+      if (q('rdp-target-ip')) q('rdp-target-ip').textContent = ip;
+      if (q('rdp-target-port')) q('rdp-target-port').textContent = '3389';
+      if (q('rdp-status-message')) q('rdp-status-message').textContent = 'Mengecek konektivitas TCP port 3389...';
+      var simNote = q('rdp-sim-note');
+      if (simNote) { simNote.style.display = 'none'; simNote.textContent = ''; }
+      var dlBtn = q('btn-rdp-download');
+      if (dlBtn) { dlBtn.disabled = false; }
+      setRdpStatus('Memeriksa...', 'checking');
+      if (modal) modal.hidden = false;
+
+      fetch('/api/devices/' + currentNode.id + '/rdp-check', { credentials: 'same-origin' })
+        .then(function (r) { return r.json().catch(function () { return { success: false, message: 'Respons tidak valid.' }; }); })
+        .then(function (data) {
+          if (!data || data.success === false) {
+            setRdpStatus('Gagal cek', 'closed');
+            if (q('rdp-status-message')) q('rdp-status-message').textContent = (data && data.message) || 'Gagal mengecek port RDP.';
+            return;
+          }
+          if (q('rdp-target-ip')) q('rdp-target-ip').textContent = data.ip || ip;
+          if (q('rdp-target-port')) q('rdp-target-port').textContent = String(data.port || 3389);
+          if (q('rdp-status-message')) q('rdp-status-message').textContent = data.message || '';
+          if (data.status === 'open') {
+            setRdpStatus('Terbuka', 'open');
+          } else if (data.status === 'simulated') {
+            setRdpStatus('Simulasi', 'sim');
+            if (simNote) { simNote.style.display = 'block'; simNote.textContent = 'Node simulasi: RDP asli tidak tersedia. Gunakan Web-RDP (Mode Simulasi) untuk demo presentasi.'; }
+          } else {
+            setRdpStatus('Tertutup', 'closed');
+            if (simNote) { simNote.style.display = 'block'; simNote.textContent = 'Port 3389 tidak bisa dijangkau. Ini normal bila beda VLAN/Wi-Fi kampus atau RDP dimatikan. Gunakan fallback Web-RDP (Mode Simulasi).'; }
+          }
+        })
+        .catch(function () {
+          setRdpStatus('Gagal cek', 'closed');
+          if (q('rdp-status-message')) q('rdp-status-message').textContent = 'Tidak bisa menghubungi backend untuk cek port RDP.';
+        });
+    }
+    function closeRdpModal() { var m = q('modal-rdp-connect'); if (m) m.hidden = true; }
+    function downloadRdpFile() {
+      if (!currentNode) return;
+      var msg = q('rdp-status-message');
+      fetch('/api/devices/' + currentNode.id + '/rdp-file', { credentials: 'same-origin' })
+        .then(function (r) {
+          var ct = (r.headers.get('content-type') || '').toLowerCase();
+          if (!r.ok || ct.indexOf('json') !== -1) {
+            return r.json().catch(function () { return { success: false, message: 'Gagal membuat file RDP.' }; }).then(function (d) { throw d; });
+          }
+          return r.blob().then(function (blob) {
+            var cd = r.headers.get('content-disposition') || '';
+            var m = cd.match(/filename="?([^";]+)"?/i);
+            var name = m ? m[1] : ((currentNode.hostname || 'device') + '.rdp');
+            var url = window.URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url; a.download = name;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            if (msg) msg.textContent = 'File ' + name + ' diunduh. Buka file tersebut untuk menjalankan Remote Desktop Connection (mstsc.exe).';
+            setScreenStatus('File ' + name + ' diunduh untuk RDP ke ' + (currentNode.ip_address || currentNode.hostname || '-') + ':3389.');
+          });
+        })
+        .catch(function (err) {
+          var text = (err && err.message) ? err.message : 'Gagal mengunduh file .rdp.';
+          if (msg) msg.textContent = text + ' Anda tetap bisa gunakan Web-RDP (Mode Simulasi) untuk demo.';
+          if (err && err.status === 'simulated') setRdpStatus('Simulasi', 'sim');
+        });
+    }
+    function openWebRdpSimulation() {
+      if (!currentNode) return;
+      closeRdpModal();
+      switchTab('desktop');
+      if (isSimulatedLabNode(currentNode)) {
+        startScreenPoll();
+        setScreenStatus('Mode Web-RDP simulasi aktif untuk ' + (currentNode.hostname || 'device') + '. (Demo tanpa port 3389)');
+      } else {
+        startScreenPoll();
+        setScreenStatus('Fallback Web-RDP (Mode Simulasi/Tampilan Web) aktif. Gunakan tampilan web ini bila RDP 3389 diblokir jaringan.');
+      }
+    }
+
+    function openRdpCredentialsModal() {
+      if (!currentNode) return;
+      var modal = q('modal-rdp-credentials');
+      if (!modal) return;
+      var key = 'eitss_rdp_cred_' + currentNode.id;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+      if (q('rdp-cred-domain')) q('rdp-cred-domain').value = (saved && saved.domain) || '';
+      if (q('rdp-cred-user')) q('rdp-cred-user').value = (saved && saved.username) || '';
+      if (q('rdp-cred-pass')) q('rdp-cred-pass').value = sessionStorage.getItem('eitss_rdp_pass_' + currentNode.id) || '';
+      if (q('rdp-cred-remember')) q('rdp-cred-remember').checked = Boolean(saved);
+      modal.style.display = 'flex';
+    }
+    function closeRdpCredentialsModal() {
+      var modal = q('modal-rdp-credentials');
+      if (modal) modal.style.display = 'none';
+    }
+
     var rdpBtn = q('dd-btn-rdp');
-    if (rdpBtn) {
-      rdpBtn.addEventListener('click', function () {
+    if (rdpBtn) rdpBtn.addEventListener('click', openRdpCredentialsModal);
+    var rdpCredClose = q('btn-close-rdp-cred');
+    if (rdpCredClose) rdpCredClose.addEventListener('click', closeRdpCredentialsModal);
+    var rdpCredCancel = q('btn-cancel-rdp-cred');
+    if (rdpCredCancel) rdpCredCancel.addEventListener('click', closeRdpCredentialsModal);
+    var rdpCredBg = q('modal-rdp-credentials');
+    if (rdpCredBg) rdpCredBg.addEventListener('click', function (e) { if (e.target === rdpCredBg) closeRdpCredentialsModal(); });
+    var rdpCredForm = q('form-rdp-credentials');
+    if (rdpCredForm) {
+      rdpCredForm.addEventListener('submit', function (e) {
+        e.preventDefault();
         if (!currentNode) return;
-        var isWindows = /^win/i.test(currentNode.os_platform || '') || /^windows/i.test(currentNode.os_name || '');
-        var nodeIp = currentNode.ip_address || currentNode.hostname || '';
-        var nodeName = currentNode.hostname || 'device';
+        var domain = (q('rdp-cred-domain') && q('rdp-cred-domain').value.trim()) || '';
+        var username = (q('rdp-cred-user') && q('rdp-cred-user').value.trim()) || '';
+        var password = (q('rdp-cred-pass') && q('rdp-cred-pass').value) || '';
+        var remember = q('rdp-cred-remember') && q('rdp-cred-remember').checked;
+        var key = 'eitss_rdp_cred_' + currentNode.id;
+        try {
+          if (remember) localStorage.setItem(key, JSON.stringify({ domain: domain, username: username }));
+          else localStorage.removeItem(key);
+          if (password) sessionStorage.setItem('eitss_rdp_pass_' + currentNode.id, password);
+          else sessionStorage.removeItem('eitss_rdp_pass_' + currentNode.id);
+        } catch (err) {}
 
-        if (isWindows) {
-          // Generate .rdp file content
-          var rdpContent = 'full address:s:' + nodeIp + ':3389' + '\n';
-          rdpContent += 'prompt for credentials:i:1' + '\n';
-          rdpContent += 'screen mode id:i:2' + '\n';
-          rdpContent += 'desktopwidth:i:1920' + '\n';
-          rdpContent += 'desktopheight:i:1080' + '\n';
+        var ip = currentNode.ip_address || currentNode.hostname || '127.0.0.1';
+        var lines = ['full address:s:' + ip + ':3389'];
+        if (domain) lines.push('domain:s:' + domain);
+        if (username) lines.push('username:s:' + username);
+        lines.push('prompt for credentials:i:1', 'screen mode id:i:2', 'desktopwidth:i:1280', 'desktopheight:i:720');
 
-          // Trigger download
-          var blob = new Blob([rdpContent], { type: 'application/octet-stream' });
-          var url = window.URL.createObjectURL(blob);
-          var a = document.createElement('a');
-          a.href = url;
-          a.download = nodeName + '.rdp';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          window.URL.revokeObjectURL(url);
+        var filename = (currentNode.hostname || 'device') + '.rdp';
+        var blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'application/x-rdp' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
 
-          // Show toast
-          setScreenStatus('File ' + nodeName + '.rdp diunduh. Buka file tersebut untuk memulai Remote Desktop (mstsc.exe) ke ' + nodeIp + ':3389.');
-        } else {
-          // Non-Windows (Linux/macOS) - show info
-          setScreenStatus('RDP bawaan Windows hanya tersedia untuk perangkat Windows. Gunakan tombol Connect untuk screen view web.');
-        }
+        closeRdpCredentialsModal();
+        var hint = q('dd-screen-hint');
+        setScreenStatus('Checking RDP 3389...');
+        fetch('/api/devices/' + encodeURIComponent(currentNode.id) + '/rdp-check', { credentials: 'same-origin' })
+          .then(function (r) { return r.json().catch(function () { return null; }); })
+          .then(function (data) {
+            if (data && data.status === 'open') {
+              setScreenStatus('Connected');
+              if (hint) hint.textContent = 'RDP file ' + filename + ' siap dibuka dengan mstsc.exe (port 3389 terbuka).';
+            } else {
+              setScreenStatus('Disconnected');
+              if (hint) hint.textContent = 'File ' + filename + ' diunduh, namun port 3389 tidak terjangkau.';
+            }
+          })
+          .catch(function () {
+            setScreenStatus('Disconnected');
+            if (hint) hint.textContent = 'File ' + filename + ' diunduh (gagal cek port 3389).';
+          });
       });
     }
+    var rdpLink = q('dd-link-rdp');
+    if (rdpLink) rdpLink.addEventListener('click', function (e) { e.preventDefault(); openRdpModal(); });
+    var webRdpLink = q('dd-link-web-rdp');
+    if (webRdpLink) webRdpLink.addEventListener('click', function (e) { e.preventDefault(); openWebRdpSimulation(); });
+    var webVncLink = q('dd-link-web-vnc');
+    if (webVncLink) webVncLink.addEventListener('click', function (e) { e.preventDefault(); switchTab('desktop'); startScreenPoll(); });
+    var ifLink = q('dd-link-interfaces');
+    if (ifLink) ifLink.addEventListener('click', function (e) { e.preventDefault(); switchTab('details'); });
+    var meshCmdLink = q('dd-link-meshcmd');
+    if (meshCmdLink) meshCmdLink.addEventListener('click', function (e) { e.preventDefault(); switchTab('terminal'); });
+    var rdpClose = q('btn-close-rdp-modal');
+    if (rdpClose) rdpClose.addEventListener('click', closeRdpModal);
+    var rdpOverlay = q('modal-rdp-connect');
+    if (rdpOverlay) rdpOverlay.addEventListener('click', function (e) { if (e.target === rdpOverlay) closeRdpModal(); });
+    var rdpDl = q('btn-rdp-download');
+    if (rdpDl) rdpDl.addEventListener('click', downloadRdpFile);
+    var rdpSim = q('btn-rdp-web-sim');
+    if (rdpSim) rdpSim.addEventListener('click', openWebRdpSimulation);
 
     // Desktop: remote mouse/keyboard input (real agent nodes only)
     var screenArea = q('dd-screen-area');
