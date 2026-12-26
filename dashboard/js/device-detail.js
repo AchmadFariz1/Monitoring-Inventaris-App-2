@@ -737,6 +737,12 @@
     var hint = q('dd-screen-hint');
     var overlay = q('dd-screen-overlay');
     var canvas = q('dd-sim-canvas');
+    if (isSimulatedLabNode(currentNode)) {
+      if (hint) hint.textContent = 'Perangkat ini node simulasi, tidak terdaftar di server MeshCentral.';
+      setScreenStatus('Disconnected');
+      setScreenConnectButton(false);
+      return;
+    }
     if (canvas) canvas.style.display = 'none';
     if (overlay) overlay.style.display = 'flex';
     if (hint) hint.textContent = 'Menghubungkan ke MeshAgent remote desktop...';

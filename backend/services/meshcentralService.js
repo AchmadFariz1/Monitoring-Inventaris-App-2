@@ -258,7 +258,7 @@ function getWebUrl() {
 }
 
 function remoteSessionUrl(node, action) {
-  if (!node.mesh_node_id) throw new Error('Perangkat belum memiliki MeshCentral node ID.');
+  if (!node.mesh_node_id) throw new Error('Perangkat belum terdaftar di server MeshCentral. Jalankan MeshSync terlebih dahulu.');
   const url = getWebUrl();
   url.searchParams.set('gotonode', node.mesh_node_id);
   if (action === 'desktop') url.searchParams.set('viewmode', '10');
@@ -287,7 +287,10 @@ async function performSyncDevicesToDb(userId) {
     let node = db.get('SELECT * FROM nodes WHERE mesh_node_id = ?', [nodeId]);
 
     if (!node) {
-      const matching = db.all('SELECT * FROM nodes WHERE hostname = ?', [inventory.hostname]);
+      let matching = db.all('SELECT * FROM nodes WHERE hostname = ?', [inventory.hostname]);
+      if (matching.length !== 1 && inventory.ip_address) {
+        matching = db.all('SELECT * FROM nodes WHERE ip_address = ?', [inventory.ip_address]);
+      }
       if (matching.length === 1 && matching[0].source !== 'meshcentral') node = matching[0];
     }
 

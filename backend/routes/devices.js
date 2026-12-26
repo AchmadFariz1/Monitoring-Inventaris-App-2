@@ -201,9 +201,11 @@ router.get('/api/devices/mesh-sync', authSession, requireRole('admin'), async (r
     const summary = await meshService.syncDevicesToDb(req.user.id);
     res.json({ success: true, summary });
   } catch (err) {
+    const rawDetail = (err && err.message) ? String(err.message) : 'koneksi gagal';
+    const detail = rawDetail.slice(0, 300);
     res.status(502).json({
       success: false,
-      message: 'Sinkronisasi MeshCentral gagal. Periksa log backend.',
+      message: 'Sinkronisasi MeshCentral gagal: ' + detail,
     });
   }
 });
@@ -223,6 +225,10 @@ router.get('/api/devices/:id/desktop', authSession, async (req, res) => {
     );
     if (!node) {
       return res.status(404).json(meshAgentErrorPayload('Node not found'));
+    }
+
+    if (!node.mesh_node_id) {
+      return res.status(502).json(meshAgentErrorPayload('Perangkat belum terdaftar di server MeshCentral. Jalankan MeshSync terlebih dahulu.'));
     }
 
     const mcUrl = (process.env.MESHCENTRAL_URL || '').trim();
