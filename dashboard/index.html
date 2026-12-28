@@ -20,16 +20,17 @@
     <div class="navbar-left">
       <!-- Logo badge -->
       <div class="brand-logo">
-        <div class="brand-icon">
+        <div class="brand-icon" aria-hidden="true">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5">
             <circle cx="12" cy="12" r="10" />
             <path d="M12 8v4l3 3" />
           </svg>
         </div>
-        <span class="brand-name">EITSS</span>
+        <div class="brand-text">
+          <span class="brand-name">EITSS</span>
+          <span class="brand-sub">Engineering IT Solution Service</span>
+        </div>
       </div>
-      <!-- Page title (center of navbar) -->
-      <span class="navbar-center-title">Engineering IT Solution Service</span>
     </div>
     <div class="navbar-right">
       <!-- SSE live indicator -->
@@ -208,48 +209,9 @@
 
         <!-- Main My Devices list/grid view -->
         <div id="devices-main-view">
-          <!-- Title row + view-mode buttons -->
+          <!-- Title row -->
           <div class="devices-title-row">
             <h1 class="page-heading">My Devices</h1>
-            <div class="view-switcher">
-              <button type="button" class="vsw-btn" data-view="compact" title="Compact List"
-                aria-label="Tampilan ringkas">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                  <line x1="3" y1="14" x2="21" y2="14" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              </button>
-              <button type="button" class="vsw-btn" data-view="list" title="List View" aria-label="Tampilan daftar">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="8" y1="6" x2="21" y2="6" />
-                  <line x1="8" y1="12" x2="21" y2="12" />
-                  <line x1="8" y1="18" x2="21" y2="18" />
-                  <circle cx="4" cy="6" r="1" fill="currentColor" />
-                  <circle cx="4" cy="12" r="1" fill="currentColor" />
-                  <circle cx="4" cy="18" r="1" fill="currentColor" />
-                </svg>
-              </button>
-              <button type="button" class="vsw-btn active" data-view="grid" title="Grid Card View"
-                aria-label="Tampilan kartu">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="3" width="7" height="7" />
-                  <rect x="14" y="3" width="7" height="7" />
-                  <rect x="3" y="14" width="7" height="7" />
-                  <rect x="14" y="14" width="7" height="7" />
-                </svg>
-              </button>
-              <button type="button" class="vsw-btn" data-view="detailed" title="Detailed View"
-                aria-label="Tampilan detail">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="3" width="7" height="11" />
-                  <rect x="14" y="3" width="7" height="11" />
-                  <line x1="3" y1="17" x2="21" y2="17" />
-                  <line x1="3" y1="21" x2="21" y2="21" />
-                </svg>
-              </button>
-            </div>
           </div>
 
           <!-- Toolbar (grey bg) -->
@@ -264,16 +226,49 @@
               </label>
               <button type="button" class="tb-btn tb-plain" id="btn-scroll-top">Scroll To Top</button>
               <button type="button" class="tb-btn tb-settings" id="btn-open-settings">Settings</button>
-              <input type="text" id="device-filter" class="tb-filter" placeholder="Filter">
-              <button type="button" class="tb-btn tb-plain" id="btn-connect-agent" title="Hubungkan Agent PC Lain">+
-                Connect Agent</button>
-              <button type="button" class="tb-btn tb-plain" id="btn-mesh-sync" hidden
-                title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
-              <div class="tb-label" id="meshcentral-status" style="white-space: nowrap; margin-left: 8px;">
-                MeshCentral: <span id="meshcentral-status-text">Offline (Fallback Simulasi)</span>
-              </div>
+              <input type="text" id="device-filter" class="tb-filter" placeholder="Filter"
+                aria-label="Filter perangkat">
             </div>
             <div class="tb-right">
+              <div class="view-switcher" role="group" aria-label="Mode tampilan perangkat">
+                <button type="button" class="vsw-btn" data-view="compact" title="Compact List"
+                  aria-label="Tampilan ringkas">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                    <line x1="3" y1="14" x2="21" y2="14" />
+                    <line x1="3" y1="18" x2="21" y2="18" />
+                  </svg>
+                </button>
+                <button type="button" class="vsw-btn" data-view="list" title="List View" aria-label="Tampilan daftar">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="8" y1="6" x2="21" y2="6" />
+                    <line x1="8" y1="12" x2="21" y2="12" />
+                    <line x1="8" y1="18" x2="21" y2="18" />
+                    <circle cx="4" cy="6" r="1" fill="currentColor" />
+                    <circle cx="4" cy="12" r="1" fill="currentColor" />
+                    <circle cx="4" cy="18" r="1" fill="currentColor" />
+                  </svg>
+                </button>
+                <button type="button" class="vsw-btn active" data-view="grid" title="Grid Card View"
+                  aria-label="Tampilan kartu">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7" />
+                    <rect x="14" y="3" width="7" height="7" />
+                    <rect x="3" y="14" width="7" height="7" />
+                    <rect x="14" y="14" width="7" height="7" />
+                  </svg>
+                </button>
+                <button type="button" class="vsw-btn" data-view="detailed" title="Detailed View"
+                  aria-label="Tampilan detail">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="11" />
+                    <rect x="14" y="3" width="7" height="11" />
+                    <line x1="3" y1="17" x2="21" y2="17" />
+                    <line x1="3" y1="21" x2="21" y2="21" />
+                  </svg>
+                </button>
+              </div>
               <label class="tb-label">Size
                 <select id="device-size" class="tb-select">
                   <option value="small">Small</option>
@@ -290,6 +285,18 @@
                 </select>
               </label>
             </div>
+          </div>
+
+          <!-- Compact tools row: agent onboarding and MeshCentral status -->
+          <div class="device-extra-bar" aria-label="Alat tambahan perangkat">
+            <button type="button" class="tb-extra-btn" id="btn-connect-agent"
+              title="Hubungkan Agent PC Lain">+ Connect Agent</button>
+            <button type="button" class="tb-extra-btn" id="btn-mesh-sync" hidden
+              title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
+            <span class="tb-extra-status" id="meshcentral-status">
+              <span class="tb-extra-dot" aria-hidden="true"></span>
+              MeshCentral: <span id="meshcentral-status-text">Offline (Fallback Simulasi)</span>
+            </span>
           </div>
 
           <!-- Device groups + cards container -->
