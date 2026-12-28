@@ -2,9 +2,61 @@
 'use strict';
 
 var sse=null, reconnTimer=null, eventsRefreshTimer=null, offlineMode=false;
-var authenticated=false, appInitialized=false;
+var authenticated=false, appInitialized=false, demoMode=false;
+
+var DEMO_SESSION_KEY='eitss_demo_session';
 
 function q(id){return document.getElementById(id);}
+
+function isStaticDemoHost(){
+  return /github\.io$/i.test(window.location.hostname);
+}
+
+function isDemoCredential(username,password){
+  var u=String(username||'').trim().toLowerCase();
+  var okUser=u==='admin@eitss.local'||u==='asisten1';
+  var okPass=password==='Admin@123'||password==='asisten';
+  return okUser&&okPass;
+}
+
+function demoUser(){
+  return {id:1,email:'admin@eitss.local',username:'Asisten1',avatar_url:null,theme:'light',role:'admin',demo:true};
+}
+
+function saveDemoSession(user,remember){
+  try{
+    var payload=JSON.stringify({email:user.email,username:user.username,role:user.role,ts:Date.now()});
+    if(remember)localStorage.setItem(DEMO_SESSION_KEY,payload);
+    else sessionStorage.setItem(DEMO_SESSION_KEY,payload);
+  }catch(e){}
+}
+
+function readDemoSession(){
+  try{
+    var raw=sessionStorage.getItem(DEMO_SESSION_KEY)||localStorage.getItem(DEMO_SESSION_KEY);
+    if(!raw)return null;
+    var data=JSON.parse(raw);
+    return data&&data.email?data:null;
+  }catch(e){return null;}
+}
+
+function clearDemoSession(){
+  try{localStorage.removeItem(DEMO_SESSION_KEY);sessionStorage.removeItem(DEMO_SESSION_KEY);}catch(e){}
+}
+
+function getDemoNodes(){
+  var now=Math.floor(Date.now()/1000);
+  return [
+    {id:9001,hostname:'PC-LAB-01',group_name:'LAB-404',os_name:'Windows 11',os_platform:'win32',architecture:'x64',cpu_model:'Intel Core i5-11400',cpu_cores:6,cpu_clock:2.6,total_ram:16384,total_disk:524288,ip_address:'192.168.1.11',mac_address:'AA:BB:CC:01:00:01',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:28,ram_percent:46,disk_percent:52,source:'demo'},
+    {id:9002,hostname:'PC-LAB-02',group_name:'LAB-404',os_name:'Windows 11',os_platform:'win32',architecture:'x64',cpu_model:'Intel Core i7-11700',cpu_cores:8,cpu_clock:2.5,total_ram:16384,total_disk:524288,ip_address:'192.168.1.12',mac_address:'AA:BB:CC:01:00:02',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:41,ram_percent:58,disk_percent:47,source:'demo'},
+    {id:9003,hostname:'PC-LAB-03',group_name:'LAB-404',os_name:'Ubuntu 22.04 LTS',os_platform:'linux',architecture:'x64',cpu_model:'AMD Ryzen 5 5600X',cpu_cores:6,cpu_clock:3.7,total_ram:16384,total_disk:524288,ip_address:'192.168.1.13',mac_address:'AA:BB:DD:01:00:03',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:19,ram_percent:37,disk_percent:61,source:'demo'},
+    {id:9004,hostname:'PC-LAB-04',group_name:'LAB-404',os_name:'Windows 11',os_platform:'win32',architecture:'x64',cpu_model:'Intel Core i5-12400',cpu_cores:6,cpu_clock:2.5,total_ram:8192,total_disk:262144,ip_address:'192.168.1.14',mac_address:'AA:BB:CC:01:00:04',username:'Asisten1',agent_type:'Agent',status:'offline',last_seen:now-180,cpu_percent:0,ram_percent:0,disk_percent:64,source:'demo'},
+    {id:9005,hostname:'ANDROID-01',group_name:'Android-Devices',os_name:'Android 13',os_platform:'android',architecture:'arm64',cpu_model:'Qualcomm Snapdragon 888',cpu_cores:8,cpu_clock:2.84,total_ram:8192,total_disk:131072,ip_address:'192.168.2.11',mac_address:'CC:DD:EE:01:00:05',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:22,ram_percent:54,disk_percent:38,source:'demo'},
+    {id:9006,hostname:'ANDROID-02',group_name:'Android-Devices',os_name:'Android 12',os_platform:'android',architecture:'arm64',cpu_model:'MediaTek Dimensity 1200',cpu_cores:8,cpu_clock:3.0,total_ram:6144,total_disk:131072,ip_address:'192.168.2.12',mac_address:'CC:DD:EE:01:00:06',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:35,ram_percent:62,disk_percent:44,source:'demo'},
+    {id:9007,hostname:'SERVER-01',group_name:'Server-Lab',os_name:'Ubuntu Server 22.04 LTS',os_platform:'linux',architecture:'x64',cpu_model:'Intel Xeon E5-2680 v4',cpu_cores:14,cpu_clock:2.4,total_ram:65536,total_disk:2097152,ip_address:'192.168.3.11',mac_address:'DD:EE:FF:01:00:07',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:72,ram_percent:68,disk_percent:57,source:'demo'},
+    {id:9008,hostname:'SERVER-02',group_name:'Server-Lab',os_name:'Ubuntu Server 22.04 LTS',os_platform:'linux',architecture:'x64',cpu_model:'AMD EPYC 7742',cpu_cores:64,cpu_clock:2.25,total_ram:131072,total_disk:4194304,ip_address:'192.168.3.12',mac_address:'DD:EE:FF:01:00:08',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:48,ram_percent:55,disk_percent:42,source:'demo'}
+  ];
+}
 
 function safeAvatarUrl(value){
   if(typeof value!=='string')return '';
@@ -151,6 +203,7 @@ function connectSSE(){
    while body lacks .is-authenticated. Also stop the live stream. */
 function showLoginView(){
   authenticated=false;
+  demoMode=false;
   if(window.EitssApp)window.EitssApp.currentUser=null;
   var meshSyncButton=q('btn-mesh-sync');if(meshSyncButton)meshSyncButton.hidden=true;
   document.body.classList.remove('is-authenticated');
@@ -167,40 +220,93 @@ function showAppView(){
 function showLoginModal(){showLoginView();}
 function hideLoginModal(){showAppView();}
 
+function applyUserUi(u){
+  if(window.EitssApp)window.EitssApp.currentUser=u;
+  var meshSyncButton=q('btn-mesh-sync');if(meshSyncButton)meshSyncButton.hidden=u.role!=='admin';
+  if(q('nav-username'))q('nav-username').textContent=u.username;
+  if(q('account-username-display'))q('account-username-display').textContent=u.username;
+  if(q('account-email-display'))   q('account-email-display').textContent=u.email;
+  var avatarUrl=safeAvatarUrl(u.avatar_url);
+  if(avatarUrl){
+    var na=q('nav-avatar');if(na){na.src=avatarUrl;na.style.display='inline-block';}
+    var nf=q('nav-avatar-fallback');if(nf)nf.style.display='none';
+    setAvatarPreview(q('account-avatar-preview'),avatarUrl);
+  }
+  var savedTheme=localStorage.getItem('eitss_theme')||u.theme||'light';
+  window.EitssAccount&&window.EitssAccount.applyTheme&&window.EitssAccount.applyTheme(savedTheme);
+}
+
+function initAppModules(){
+  /* Init page modules only once — bootstrap runs again after an in-page
+     login following a logout, and re-init would duplicate listeners. */
+  if(!appInitialized){
+    appInitialized=true;
+    window.EitssDevices&&window.EitssDevices.init();
+    window.EitssEvents&&window.EitssEvents.init();
+    window.EitssAccount&&window.EitssAccount.init();
+  }
+}
+
+function startDemoDashboard(user){
+  demoMode=true;
+  applyUserUi(user);
+  showAppView();
+  initAppModules();
+  setOffline(false);
+  setSse('connected','Demo');
+  if(window.EitssDevices&&window.EitssDevices.handleInitialState){
+    window.EitssDevices.handleInitialState(getDemoNodes());
+  }
+  if(window.location.hash&&window.location.hash!=='#login'){
+    onHash();
+  }else{
+    try{history.replaceState(null,'','./#devices');}catch(e){window.location.hash='#devices';}
+    onHash();
+  }
+}
+
+function restoreDemoDashboard(data){
+  var user=demoUser();
+  if(data&&data.email)user.email=data.email;
+  if(data&&data.username)user.username=data.username;
+  if(data&&data.role)user.role=data.role;
+  startDemoDashboard(user);
+}
+
+function completeDemoLogin(username,password,remember){
+  if(!isDemoCredential(username,password))return false;
+  if(remember){
+    try{localStorage.setItem('eitss_login_username',username);}catch(e){}
+  }else{
+    try{localStorage.removeItem('eitss_login_username');}catch(e){}
+  }
+  var user=demoUser();
+  saveDemoSession(user,remember);
+  startDemoDashboard(user);
+  return true;
+}
+
 async function bootstrap(){
   try{
     var res=await fetch('/api/account/me');
-    if(res.status===401){showLoginView();return;}
-    if(!res.ok){showLoginView();return;}
-    var data=await res.json();
-    if(data.success&&data.user){
-      var u=data.user;
-      if(window.EitssApp)window.EitssApp.currentUser=u;
-      var meshSyncButton=q('btn-mesh-sync');if(meshSyncButton)meshSyncButton.hidden=u.role!=='admin';
-      if(q('nav-username'))q('nav-username').textContent=u.username;
-      if(q('account-username-display'))q('account-username-display').textContent=u.username;
-      if(q('account-email-display'))   q('account-email-display').textContent=u.email;
-      var avatarUrl=safeAvatarUrl(u.avatar_url);
-      if(avatarUrl){
-        var na=q('nav-avatar');if(na){na.src=avatarUrl;na.style.display='inline-block';}
-        var nf=q('nav-avatar-fallback');if(nf)nf.style.display='none';
-        setAvatarPreview(q('account-avatar-preview'),avatarUrl);
+    if(res.status===401){clearDemoSession();showLoginView();return;}
+    if(!res.ok){
+      if(isStaticDemoHost()||res.status===404||res.status===405){
+        var saved=readDemoSession();
+        if(saved){restoreDemoDashboard(saved);return;}
       }
-      var savedTheme=localStorage.getItem('eitss_theme')||u.theme||'light';
-      window.EitssAccount&&window.EitssAccount.applyTheme&&window.EitssAccount.applyTheme(savedTheme);
+      showLoginView();return;
     }
+    var data=await res.json();
+    if(data.success&&data.user)applyUserUi(data.user);
+    demoMode=false;
     showAppView();
-    /* Init page modules only once — bootstrap runs again after an in-page
-       login following a logout, and re-init would duplicate listeners. */
-    if(!appInitialized){
-      appInitialized=true;
-      window.EitssDevices&&window.EitssDevices.init();
-      window.EitssEvents&&window.EitssEvents.init();
-      window.EitssAccount&&window.EitssAccount.init();
-    }
+    initAppModules();
     onHash();
     connectSSE();
   }catch(err){
+    var savedSession=readDemoSession();
+    if(savedSession){restoreDemoDashboard(savedSession);return;}
     console.error('[App] bootstrap',err);
     setOffline(true); setSse('disconnected','Offline');
     showLoginView();
@@ -290,7 +396,9 @@ document.addEventListener('DOMContentLoaded',function(){
      in-page (no reload, no redirect to the old standalone /login page) */
   q('btn-logout')&&q('btn-logout').addEventListener('click',async function(){
     dm&&dm.classList.remove('open');
-    try{await fetch('/api/auth/logout',{method:'POST'});}catch(e){}
+    var wasDemo=demoMode;
+    clearDemoSession();
+    if(!wasDemo){try{await fetch('/api/auth/logout',{method:'POST'});}catch(e){}}
     showLoginView();setOffline(false);
     if(window.location.hash!=='#login')window.location.hash='login';
     else showLoginView();
@@ -326,14 +434,21 @@ document.addEventListener('DOMContentLoaded',function(){
     e.preventDefault();
     var uEl=q('login-username'), pwEl=q('login-password'), fb=q('login-feedback'), btn=q('btn-login-submit');
     var username=uEl?uEl.value.trim():'', pw=pwEl?pwEl.value:'';
+    var remember=!!(q('login-remember')&&q('login-remember').checked);
     if(fb)fb.textContent='';
     if(btn){btn.disabled=true;btn.textContent='Logging in…';}
     try{
+      if(isStaticDemoHost()){
+        if(!completeDemoLogin(username,pw,remember)&&fb){
+          fb.textContent='Username atau password salah.';
+        }
+        return;
+      }
       var r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({username:username,email:username,password:pw})});
       var d=await r.json().catch(function(){return {};});
       if(r.ok&&d.success){
-        if(q('login-remember')&&q('login-remember').checked){
+        if(remember){
           localStorage.setItem('eitss_login_username',username);
         }else{
           localStorage.removeItem('eitss_login_username');
@@ -341,13 +456,17 @@ document.addEventListener('DOMContentLoaded',function(){
         await bootstrap();
         /* Leave the /login + #login address behind once the shell is up */
         if(window.location.pathname==='/login'||window.location.hash==='#login'){
-          try{history.replaceState(null,'','/#devices');}catch(e){}
+          try{history.replaceState(null,'','./#devices');}catch(e){}
         }
+      }else if((r.status===404||r.status===405)&&completeDemoLogin(username,pw,remember)){
+        /* Demo fallback when the static host has no login endpoint */
       }else{
         if(fb)fb.textContent=d.message||'Username atau password salah.';
       }
     }catch(err){
-      if(fb)fb.textContent='Server tidak dapat dijangkau.';
+      if(!completeDemoLogin(username,pw,remember)&&fb){
+        fb.textContent='Server tidak dapat dijangkau.';
+      }
     }finally{
       if(btn){btn.disabled=false;btn.textContent='Login';}
     }
@@ -359,5 +478,6 @@ document.addEventListener('DOMContentLoaded',function(){
 window._allNodes=[];
 window.EitssApp={currentUser:null,showLoginModal:showLoginModal,hideLoginModal:hideLoginModal,
   showLoginView:showLoginView,showAppView:showAppView,
-  isAuthenticated:function(){return authenticated;}};
+  isAuthenticated:function(){return authenticated;},
+  isDemoMode:function(){return demoMode;},getDemoNodes:getDemoNodes};
 })();

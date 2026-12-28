@@ -1083,6 +1083,17 @@
   }
 
   /* â”€â”€ load â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  function applyDemoNodesIfActive() {
+    if (!(window.EitssApp && window.EitssApp.isDemoMode && window.EitssApp.isDemoMode())) return false;
+    var nodes = window.EitssApp.getDemoNodes ? window.EitssApp.getDemoNodes() : [];
+    if (!Array.isArray(nodes) || !nodes.length) return false;
+    allNodes = nodes;
+    window._allNodes = allNodes;
+    try { localStorage.setItem('eitss_nodes', JSON.stringify(allNodes)); } catch (e) {}
+    renderDevices();
+    return true;
+  }
+
   function loadDevices() {
     try {
       if (devicesLoadController) devicesLoadController.abort();
@@ -1094,6 +1105,7 @@
       }).then(function (d) {
         if (controller && devicesLoadController !== controller) return;
         if (!d || !d.success || !Array.isArray(d.nodes)) {
+          if (applyDemoNodesIfActive()) return;
           setDeviceMessage(q('devices-container'), 'Gagal memuat daftar perangkat.');
           return;
         }
@@ -1108,10 +1120,12 @@
         renderDevices();
       }).catch(function (e) {
         if (e && e.name === 'AbortError') return;
+        if (applyDemoNodesIfActive()) return;
         console.error('[Devices] load error:', e);
         setDeviceMessage(q('devices-container'), 'Error memuat daftar perangkat.', 'ph-loading device-render-error');
       });
     } catch (e) {
+      if (applyDemoNodesIfActive()) return;
       console.error('[Devices] loadDevices exception:', e);
       setDeviceMessage(q('devices-container'), 'Error memuat daftar perangkat.', 'ph-loading device-render-error');
     }
