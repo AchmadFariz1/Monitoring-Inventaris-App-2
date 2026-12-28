@@ -65,7 +65,7 @@
 }
 .tb-right { margin-left: auto; }
 
-/* Compact secondary row: agent onboarding, MeshSync, MeshCentral status */
+/* Compact secondary row: agent onboarding and MeshSync */
 .device-extra-bar {
   display: flex;
   align-items: center;
@@ -90,22 +90,6 @@
 .tb-extra-btn:hover { background: #eef2f6; }
 .tb-extra-btn:focus-visible { outline: 2px solid #2b579a; outline-offset: 1px; }
 .tb-extra-btn:disabled { opacity: .55; cursor: not-allowed; }
-.tb-extra-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
-  white-space: nowrap;
-}
-.tb-extra-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #9ca3af;
-  flex-shrink: 0;
-}
-.tb-extra-status .status-online { color: #166534; font-weight: 600; }
-.tb-extra-status .status-offline { color: #6b7280; font-weight: 600; }
 
 .toolbar-bar .tb-btn {
   height: 26px;
@@ -385,14 +369,26 @@
   text-overflow: ellipsis;
 }
 
+.nc-conn-state {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  white-space: nowrap;
+}
+.nc-conn-state.connected { color: #166534; }
+.nc-conn-state.connecting { color: #b45309; }
+.nc-conn-state.disconnected { color: #6b7280; }
 .nc-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.nc-dot.online  { background: #22c55e; }
-.nc-dot.offline { background: #9ca3af; }
+.nc-dot.online,
+.nc-dot.connected { background: #22c55e; }
+.nc-dot.connecting { background: #f59e0b; }
+.nc-dot.offline,
+.nc-dot.disconnected { background: #9ca3af; }
 
 .nc-state-wrap {
   display: inline-flex;
@@ -444,6 +440,9 @@
   font-size: 12px;
   font-weight: 600;
 }
+.nc-connecting-txt {
+  color: #f59e0b;
+}
 
 .nc-live-top {
   display: flex;
@@ -460,7 +459,10 @@
   color: var(--status-online-text, #166534);
   font-weight: 700;
 }
-
+.nc-list-status.connecting {
+  color: #b45309;
+  font-weight: 700;
+}
 .nc-list-status.offline {
   color: var(--status-offline-text, #991b1b);
   font-weight: 700;
@@ -733,6 +735,9 @@
   text-align: right;
   color: #333333;
 }
+.gd-status-right.online { color: #166534; font-weight: 600; }
+.gd-status-right.connecting { color: #b45309; font-weight: 600; }
+.gd-status-right.offline { color: #6b7280; }
 
 /* ── Group Summary Donut Charts ─────────────────────── */
 .gd-charts-grid {
@@ -759,6 +764,45 @@
 @media (max-width: 768px) {
   .gd-charts-grid { grid-template-columns: repeat(2, 1fr); }
   .gd-zebra-row { grid-template-columns: 1fr 1fr; }
+}
+
+/* Connect All confirmation modal */
+.conn-modal {
+  width: 420px;
+  max-width: 94vw;
+  border-radius: 5px;
+  overflow: hidden;
+  padding: 0;
+  background: #ffffff;
+}
+.conn-modal-hd {
+  background: #003366;
+  color: #ffffff;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: none;
+}
+.conn-modal-hd .modal-title { color: #ffffff; }
+.conn-modal-x {
+  color: #ffffff;
+  opacity: 0.95;
+}
+.conn-modal-bd {
+  padding: 20px 18px;
+  background: #ffffff;
+}
+.conn-modal-msg {
+  margin: 0;
+  font-size: 13px;
+  color: #1f2937;
+  line-height: 1.5;
+}
+.conn-modal-ft {
+  padding: 12px 16px;
+  gap: 10px;
+  background: #ffffff;
 }
 
 /* RDP Credentials Modal */
@@ -1091,8 +1135,6 @@ body.dark-mode .tb-extra-btn {
   color: #e5e7eb;
 }
 body.dark-mode .tb-extra-btn:hover { background: #374151; }
-body.dark-mode .tb-extra-status .status-online { color: #86efac; }
-body.dark-mode .tb-extra-status .status-offline { color: #9ca3af; }
 body.dark-mode .grp-block,
 body.dark-mode .grp-row,
 body.dark-mode .grp-cards,
@@ -1362,15 +1404,51 @@ body.dark-mode .device-detail-view { background: #111827; }
 }
 .dd-dtb-left, .dd-dtb-right { display: flex; align-items: center; gap: 6px; }
 .dd-dropdown-grp { display: flex; }
+.dd-split { position: relative; }
 .dd-connect-btn {
   background: #2d8a4e; color: #fff; border: none;
   border-radius: 3px 0 0 3px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .dd-connect-btn:hover { background: #256e3f; }
+.dd-connect-btn.dd-state-disconnect { background: #dc2626; }
+.dd-connect-btn.dd-state-disconnect:hover { background: #b91c1c; }
 .dd-connect-caret {
   background: #256e3f; color: #fff; border: none;
   border-radius: 0 3px 3px 0; padding: 5px 7px; font-size: 10px; cursor: pointer;
   border-left: 1px solid rgba(255,255,255,.3);
+}
+.dd-connect-caret:hover { background: #1f5d35; }
+.dd-connect-caret.dd-state-disconnect { background: #c81e1e; }
+.dd-connect-caret.dd-state-disconnect:hover { background: #a61b1b; }
+.dd-split-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 170px;
+  background: #ffffff;
+  border: 1px solid #cfd8e3;
+  border-radius: 4px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.16);
+  padding: 4px 0;
+  z-index: 40;
+}
+.dd-split-menu[hidden] { display: none !important; }
+.dd-split-item {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  color: #1f2937;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.dd-split-item:hover,
+.dd-split-item:focus-visible {
+  background: #eef4ff;
+  color: #0f3d7a;
+  outline: none;
 }
 .dd-conn-status { font-size: 12px; color: #555; }
 .dd-act2-btn {
@@ -1726,3 +1804,21 @@ body.dark-mode .rds-select-box { background: #1f2937; border-color: #4b5563; }
 body.dark-mode .rds-select    { color: #f3f4f6; }
 body.dark-mode .rds-btn-cancel { background: #374151; color: #f3f4f6; border-color: #4b5563; }
 body.dark-mode .rds-modal { background: #1f2937; color: #f3f4f6; }
+body.dark-mode .dd-split-menu { background: #1f2937; border-color: #4b5563; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+body.dark-mode .dd-split-item { color: #e5e7eb; }
+body.dark-mode .dd-split-item:hover,
+body.dark-mode .dd-split-item:focus-visible { background: #374151; color: #ffffff; }
+.rdp-alt-port-note { margin: 0; font-size: 11px; color: #6b7280; }
+body.dark-mode .rdp-alt-port-note { color: #9ca3af; }
+body.dark-mode .conn-modal,
+body.dark-mode .conn-modal-bd,
+body.dark-mode .conn-modal-ft { background: #1f2937; color: #f3f4f6; }
+body.dark-mode .conn-modal-hd { background: #0f2942; color: #ffffff; }
+body.dark-mode .conn-modal-msg { color: #e5e7eb; }
+body.dark-mode .nc-conn-state.connected { color: #86efac; }
+body.dark-mode .nc-conn-state.connecting { color: #fbbf24; }
+body.dark-mode .nc-conn-state.disconnected { color: #9ca3af; }
+body.dark-mode .nc-list-status.connecting { color: #fbbf24; }
+body.dark-mode .gd-status-right.connecting { color: #fbbf24; }
+body.dark-mode .gd-status-right.online { color: #86efac; }
+body.dark-mode .gd-status-right.offline { color: #9ca3af; }

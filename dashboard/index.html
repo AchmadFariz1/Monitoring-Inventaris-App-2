@@ -287,16 +287,12 @@
             </div>
           </div>
 
-          <!-- Compact tools row: agent onboarding and MeshCentral status -->
+          <!-- Compact tools row: agent onboarding and MeshSync -->
           <div class="device-extra-bar" aria-label="Alat tambahan perangkat">
             <button type="button" class="tb-extra-btn" id="btn-connect-agent"
               title="Hubungkan Agent PC Lain">+ Connect Agent</button>
             <button type="button" class="tb-extra-btn" id="btn-mesh-sync" hidden
               title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
-            <span class="tb-extra-status" id="meshcentral-status">
-              <span class="tb-extra-dot" aria-hidden="true"></span>
-              MeshCentral: <span id="meshcentral-status-text">Offline (Fallback Simulasi)</span>
-            </span>
           </div>
 
           <!-- Device groups + cards container -->
@@ -451,13 +447,17 @@
             </div>
             <div class="dd-desktop-toolbar">
               <div class="dd-dtb-left">
-                <div class="dd-dropdown-grp">
-                  <button type="button" class="dd-connect-btn" id="dd-btn-connect-screen" title="Connect using MeshAgent remote desktop">Connect</button>
-                  <button type="button" class="dd-connect-caret" aria-label="Opsi koneksi layar">&#9662;</button>
+                <div class="dd-dropdown-grp dd-split" id="dd-connect-split">
+                  <button type="button" class="dd-connect-btn dd-split-main" id="dd-btn-connect-screen" title="Connect using MeshAgent remote desktop">Connect</button>
+                  <button type="button" class="dd-connect-caret dd-split-caret" id="dd-btn-connect-caret" aria-label="Opsi koneksi desktop" aria-haspopup="menu" aria-expanded="false">&#9662;</button>
+                  <div class="dd-split-menu" id="dd-connect-menu" role="menu" aria-label="Opsi koneksi desktop" hidden></div>
                 </div>
-                <div class="dd-dropdown-grp">
-                  <button type="button" class="dd-connect-btn" id="dd-btn-rdp">RDP Connect</button>
-                  <button type="button" class="dd-connect-caret" aria-label="Opsi koneksi RDP">&#9662;</button>
+                <div class="dd-dropdown-grp dd-split" id="dd-rdp-split">
+                  <button type="button" class="dd-connect-btn dd-split-main" id="dd-btn-rdp">RDP Connect</button>
+                  <button type="button" class="dd-connect-caret dd-split-caret" id="dd-btn-rdp-caret" aria-label="Opsi RDP Connect" aria-haspopup="menu" aria-expanded="false">&#9662;</button>
+                  <div class="dd-split-menu" id="dd-rdp-menu" role="menu" aria-label="Opsi RDP Connect" hidden>
+                    <button type="button" class="dd-split-item" role="menuitem" data-rdp-menu="alternate-port">Alternate Port</button>
+                  </div>
                 </div>
                 <span class="dd-conn-status" id="dd-screen-conn-status">Disconnected</span>
               </div>
@@ -896,15 +896,14 @@
 
             <p class="acct-sub">Account actions</p>
             <ul class="acct-links">
-              <li><a href="#" class="acct-link" id="link-notif">Enable web notifications</a></li>
-              <li><a href="#" class="acct-link" id="link-locale">Localization Settings</a></li>
-              <li><a href="#" class="acct-link" id="link-notif-settings">Notification Settings</a></li>
-              <li><a href="#" class="acct-link" id="link-email">Change email address</a></li>
-              <li><a href="#" class="acct-link" id="link-password">Change password</a></li>
-              <li><a href="#" class="acct-link" id="link-delete">Delete account</a></li>
-              <li><a href="#" class="acct-link" id="link-token">Create login token</a></li>
-              <li><a href="#" class="acct-link" id="link-theme">Switch theme</a></li>
-              <li><a href="#" class="acct-link" id="link-icons">Icons Customization</a></li>
+              <li><button type="button" class="acct-link" id="link-locale">Localization Settings</button></li>
+              <li><button type="button" class="acct-link" id="link-notif-settings">Notification Settings</button></li>
+              <li><button type="button" class="acct-link" id="link-email">Change email address</button></li>
+              <li><button type="button" class="acct-link" id="link-password">Change password</button></li>
+              <li><button type="button" class="acct-link" id="link-delete">Delete account</button></li>
+              <li><button type="button" class="acct-link" id="link-token">Create login token</button></li>
+              <li><button type="button" class="acct-link" id="link-theme">Switch theme</button></li>
+              <li><button type="button" class="acct-link" id="link-icons">Icons Customization</button></li>
             </ul>
 
             <!-- Device Groups section -->
@@ -960,7 +959,7 @@
                 </svg>
               </div>
             </div>
-            <label class="av-change-link" for="avatar-file-input">Change image</label>
+            <button type="button" class="av-change-link" id="btn-change-avatar">Change image</button>
             <input type="file" id="avatar-file-input" accept="image/*" hidden>
           </div>
         </div>
@@ -977,75 +976,60 @@
 
         <!-- Timeline panel -->
         <div id="tab-timeline" class="ev-panel active">
-          <h2 class="ev-page-title">My Events</h2>
-          <div class="ev-toolbar">
-            <div class="ev-filters">
-              <label class="ev-filter-lbl">Filter:
-                <select id="events-type-filter" class="tb-select">
-                  <option value="all" selected>All logs</option>
-                  <option value="powered_on">Device Powered On</option>
-                  <option value="offline">Device Powered Off</option>
-                  <option value="group_change">Group Changes</option>
-                  <option value="anomaly">Anomalies</option>
-                  <option value="recovery">Recovery</option>
-                </select>
-              </label>
-              <label class="ev-filter-lbl">Show:
-                <select id="events-limit-filter" class="tb-select">
-                  <option value="50" selected>Last 50</option>
-                  <option value="100">Last 100</option>
-                  <option value="500">Last 500</option>
-                </select>
-              </label>
-              <button type="button" id="btn-events-quick-export" class="ev-dl-btn" title="Unduh log tampil (CSV)"
-                aria-label="Unduh log yang tampil sebagai CSV">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-              </button>
+          <div class="ev-head-row">
+            <h2 class="ev-page-title">My Events</h2>
+            <div class="ev-toolbar">
+              <div class="ev-filters">
+                <label class="ev-filter-lbl">Filter:
+                  <select id="events-type-filter" class="tb-select">
+                    <option value="all" selected>All Logs</option>
+                    <option value="powered_on">Device Powered On</option>
+                    <option value="offline">Device Powered Off</option>
+                    <option value="group_change">Group Changes</option>
+                    <option value="anomaly">Anomalies</option>
+                    <option value="recovery">Recovery</option>
+                  </select>
+                </label>
+                <label class="ev-filter-lbl">Show:
+                  <select id="events-limit-filter" class="tb-select">
+                    <option value="50" selected>Last 50</option>
+                    <option value="100">Last 100</option>
+                    <option value="500">Last 500</option>
+                  </select>
+                </label>
+                <button type="button" id="btn-events-quick-export" class="ev-dl-btn" title="Unduh log tampil (CSV)"
+                  aria-label="Unduh log yang tampil sebagai CSV">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
+          <div id="events-feedback" class="ev-feedback" role="status" aria-live="polite"></div>
           <div id="events-timeline-list" class="ev-list"></div>
         </div>
 
         <!-- Reports panel -->
         <div id="tab-reports" class="ev-panel">
-          <h2 class="ev-page-title">My Reports</h2>
-          <div class="rpt-toolbar">
-            <button type="button" id="btn-generate-report" class="rpt-gen-btn">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="8" y1="13" x2="16" y2="13" />
-                <line x1="8" y1="17" x2="13" y2="17" />
-              </svg>
-              Generate Report...
-            </button>
+          <div class="ev-head-row">
+            <h2 class="ev-page-title">My Reports</h2>
+            <div class="rpt-toolbar">
+              <button type="button" id="btn-generate-report" class="rpt-gen-btn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="13" y2="17" />
+                </svg>
+                Generate Report...
+              </button>
+            </div>
           </div>
-          <div id="rpt-options-panel" class="rpt-options-panel" style="display:none">
-            <div class="rpt-opt-title">Generate Report</div>
-            <div class="rpt-opt-row">
-              <label for="rpt-type-select">Report Type</label>
-              <select id="rpt-type-select" class="tb-select">
-                <option value="events">Event Logs Summary</option>
-                <option value="inventory">Device Inventory &amp; Resource Report</option>
-                <option value="anomalies">Anomaly History</option>
-              </select>
-            </div>
-            <div class="rpt-opt-row">
-              <label for="rpt-format-select">Format</label>
-              <select id="rpt-format-select" class="tb-select">
-                <option value="csv">CSV (.csv)</option>
-                <option value="json">JSON (.json)</option>
-                <option value="print">Print / PDF</option>
-              </select>
-            </div>
-            <div class="rpt-opt-actions">
-              <button type="button" id="btn-rpt-run" class="rpt-gen-btn">Download / Generate</button>
-              <button type="button" id="btn-rpt-cancel" class="tb-btn tb-plain">Cancel</button>
-            </div>
+          <div class="rpt-empty-state">
+            <p>Pilih <strong>Generate Report...</strong> untuk membuat laporan dari data inventaris dan event.</p>
           </div>
         </div>
       </section>
@@ -1202,52 +1186,53 @@
   </div>
 
   <!-- Icons Customization Modal -->
-  <div id="modal-icons-customization" class="modal-bg" style="display:none">
-    <div class="modal rds-modal" style="max-width:760px">
+  <div id="modal-icons-customization" class="modal-bg" style="display:none" role="dialog" aria-modal="true"
+    aria-labelledby="icons-modal-title">
+    <div class="modal rds-modal icons-modal">
       <div class="rds-modal-hd">
-        <span class="rds-modal-title">Icons Customization</span>
+        <span class="rds-modal-title" id="icons-modal-title">Icons Customization</span>
         <button type="button" class="rds-close-btn" id="btn-close-icons" aria-label="Tutup">&times;</button>
       </div>
-      <div class="modal-body" style="padding:16px 18px">
-        <p class="modal-sub" style="margin-bottom:14px">Atur ikon kustom untuk sidebar. Isi URL atau upload file (SVG/PNG/JPEG), lalu klik OK.</p>
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
-          <div class="inf-card" style="margin:0">
-            <h4 style="margin-bottom:10px">My Devices</h4>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-              <img id="icon-preview-devices" alt="Preview Devices" style="width:36px;height:36px;object-fit:contain;display:none;border:1px solid #e5e7eb;border-radius:6px;background:#fff">
-              <span style="font-size:12px;color:#6b7280">Preview</span>
+      <div class="modal-body icons-modal-body">
+        <p class="modal-sub">Atur ikon kustom untuk sidebar. Isi URL atau upload file (SVG/PNG/JPEG), lalu klik OK.</p>
+        <div class="icons-grid">
+          <div class="inf-card icons-card">
+            <h4>My Devices</h4>
+            <div class="icons-preview-row">
+              <img id="icon-preview-devices" class="icons-preview" alt="Preview ikon My Devices">
+              <span class="icons-preview-label">Preview</span>
             </div>
-            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Enter URL</label>
-            <input type="text" id="icon-url-devices" class="tb-filter" style="width:100%;margin-bottom:8px" placeholder="https://... atau data:image/...">
+            <label class="icons-url-label" for="icon-url-devices">Enter URL</label>
+            <input type="text" id="icon-url-devices" class="tb-filter icons-url-input" placeholder="https://... atau data:image/...">
             <input type="file" id="icon-file-devices" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" hidden>
             <button type="button" class="tb-btn tb-plain" id="icon-upload-devices">Upload</button>
           </div>
-          <div class="inf-card" style="margin:0">
-            <h4 style="margin-bottom:10px">My Account</h4>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-              <img id="icon-preview-account" alt="Preview Account" style="width:36px;height:36px;object-fit:contain;display:none;border:1px solid #e5e7eb;border-radius:6px;background:#fff">
-              <span style="font-size:12px;color:#6b7280">Preview</span>
+          <div class="inf-card icons-card">
+            <h4>My Account</h4>
+            <div class="icons-preview-row">
+              <img id="icon-preview-account" class="icons-preview" alt="Preview ikon My Account">
+              <span class="icons-preview-label">Preview</span>
             </div>
-            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Enter URL</label>
-            <input type="text" id="icon-url-account" class="tb-filter" style="width:100%;margin-bottom:8px" placeholder="https://... atau data:image/...">
+            <label class="icons-url-label" for="icon-url-account">Enter URL</label>
+            <input type="text" id="icon-url-account" class="tb-filter icons-url-input" placeholder="https://... atau data:image/...">
             <input type="file" id="icon-file-account" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" hidden>
             <button type="button" class="tb-btn tb-plain" id="icon-upload-account">Upload</button>
           </div>
-          <div class="inf-card" style="margin:0">
-            <h4 style="margin-bottom:10px">My Events</h4>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-              <img id="icon-preview-events" alt="Preview Events" style="width:36px;height:36px;object-fit:contain;display:none;border:1px solid #e5e7eb;border-radius:6px;background:#fff">
-              <span style="font-size:12px;color:#6b7280">Preview</span>
+          <div class="inf-card icons-card">
+            <h4>My Events</h4>
+            <div class="icons-preview-row">
+              <img id="icon-preview-events" class="icons-preview" alt="Preview ikon My Events">
+              <span class="icons-preview-label">Preview</span>
             </div>
-            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Enter URL</label>
-            <input type="text" id="icon-url-events" class="tb-filter" style="width:100%;margin-bottom:8px" placeholder="https://... atau data:image/...">
+            <label class="icons-url-label" for="icon-url-events">Enter URL</label>
+            <input type="text" id="icon-url-events" class="tb-filter icons-url-input" placeholder="https://... atau data:image/...">
             <input type="file" id="icon-file-events" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" hidden>
             <button type="button" class="tb-btn tb-plain" id="icon-upload-events">Upload</button>
           </div>
         </div>
-        <div id="icons-custom-feedback" class="rds-feedback" style="display:none;margin-top:12px"></div>
+        <div id="icons-custom-feedback" class="rds-feedback" style="display:none" role="status"></div>
       </div>
-      <div class="modal-ft rds-agent-footer" style="display:flex">
+      <div class="modal-ft">
         <button type="button" class="rds-btn-cancel" id="btn-cancel-icons">Cancel</button>
         <button type="button" class="rds-btn-ok" id="btn-ok-icons">OK</button>
       </div>
@@ -1493,6 +1478,25 @@
     </div>
   </div>
 
+  <!-- Connect All Confirmation Modal -->
+  <div id="modal-connect-all" class="modal-bg" style="display:none" role="dialog" aria-modal="true"
+    aria-labelledby="connect-all-modal-title">
+    <div class="modal conn-modal">
+      <div class="modal-hd conn-modal-hd">
+        <h3 class="modal-title" id="connect-all-modal-title">Connect All</h3>
+        <button type="button" class="modal-x conn-modal-x" id="btn-close-connect-all"
+          aria-label="Tutup dialog Connect All">&times;</button>
+      </div>
+      <div class="modal-bd conn-modal-bd">
+        <p class="conn-modal-msg" id="connect-all-message">Are you sure you want to connect to 0 devices?</p>
+      </div>
+      <div class="modal-ft conn-modal-ft">
+        <button type="button" class="rds-btn-cancel" id="btn-connect-all-cancel">Cancel</button>
+        <button type="button" class="rds-btn-ok" id="btn-connect-all-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- RDP Credentials Modal -->
   <div id="modal-rdp-credentials" class="modal-bg" style="display:none">
     <div class="modal rdp-cred-modal">
@@ -1523,6 +1527,147 @@
           <button type="submit" class="rdp-cred-ok" id="btn-ok-rdp-cred">OK</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- RDP Alternate Port Modal -->
+  <div id="modal-rdp-alt-port" class="modal-bg" style="display:none" role="dialog" aria-modal="true"
+    aria-labelledby="rdp-alt-port-title">
+    <div class="modal rdp-cred-modal rdp-alt-port-modal">
+      <div class="rdp-cred-hd">
+        <span class="rdp-cred-title" id="rdp-alt-port-title">RDP Alternate Port</span>
+        <button type="button" class="rdp-cred-close" id="btn-close-rdp-alt-port" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-rdp-alt-port">
+        <div class="rdp-cred-bd">
+          <div class="rdp-cred-field">
+            <label for="rdp-alt-port-input">Port</label>
+            <input type="number" id="rdp-alt-port-input" min="1" max="65535" value="3389" inputmode="numeric">
+          </div>
+          <p class="rdp-alt-port-note">Default port RDP adalah 3389.</p>
+        </div>
+        <div class="rdp-cred-ft">
+          <button type="button" class="rdp-cred-cancel" id="btn-cancel-rdp-alt-port">Cancel</button>
+          <button type="submit" class="rdp-cred-ok" id="btn-ok-rdp-alt-port">OK</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Account Action Modal -->
+  <div id="modal-account-action" class="modal-bg" style="display:none" role="dialog" aria-modal="true"
+    aria-labelledby="acct-modal-title">
+    <div class="modal acct-modal">
+      <div class="modal-hd">
+        <h3 class="modal-title" id="acct-modal-title">Account action</h3>
+        <button type="button" class="modal-x" id="btn-close-account-action" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-bd" id="acct-modal-body"></div>
+      <div class="modal-ft" id="acct-modal-ft" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- New Device Group Modal -->
+  <div id="modal-new-group" class="modal-bg" style="display:none" role="dialog" aria-modal="true"
+    aria-labelledby="new-group-modal-title">
+    <div class="modal acct-modal">
+      <div class="modal-hd">
+        <h3 class="modal-title" id="new-group-modal-title">New Device Group</h3>
+        <button type="button" class="modal-x" id="btn-close-new-group" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-bd">
+        <form id="form-new-group" class="acct-form" novalidate>
+          <div class="acct-field">
+            <label for="new-group-name">Name</label>
+            <input type="text" id="new-group-name" class="tb-filter acct-input" maxlength="80" required
+              placeholder="misal: LAB-405" autocomplete="off">
+          </div>
+          <div class="acct-field">
+            <label for="new-group-type">Type</label>
+            <select id="new-group-type" class="tb-select acct-input">
+              <option value="static" selected>Static</option>
+              <option value="dynamic">Dynamic</option>
+              <option value="managed">Managed</option>
+            </select>
+          </div>
+          <div class="acct-field">
+            <label for="new-group-description">Description</label>
+            <textarea id="new-group-description" class="tb-filter acct-input" rows="3"
+              placeholder="Deskripsi opsional grup perangkat"></textarea>
+          </div>
+          <div id="new-group-feedback" class="acct-form-feedback" role="alert"></div>
+        </form>
+      </div>
+      <div class="modal-ft">
+        <button type="button" class="tb-btn tb-plain" id="btn-new-group-cancel">Cancel</button>
+        <button type="submit" form="form-new-group" class="tb-btn tb-settings" id="btn-new-group-save">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generate Report Modal -->
+  <div id="modal-report-generate" class="modal-bg" style="display:none" role="dialog" aria-modal="true"
+    aria-labelledby="rpt-modal-title">
+    <div class="modal rpt-modal">
+      <div class="rpt-modal-hd">
+        <h3 class="rpt-modal-title" id="rpt-modal-title">Generate Report</h3>
+        <button type="button" class="rds-close-btn" id="btn-close-report-modal"
+          aria-label="Tutup dialog Generate Report">&times;</button>
+      </div>
+      <div class="modal-bd rpt-modal-bd">
+        <div class="rpt-field">
+          <label for="rpt-view-select">View</label>
+          <select id="rpt-view-select" class="tb-select">
+            <option value="remote_sessions">Remote Sessions</option>
+            <option value="user_traffic">User Traffic Usage</option>
+            <option value="user_logins">User Logins</option>
+            <option value="events" selected>Event Logs Summary</option>
+            <option value="inventory">Device Inventory &amp; Resource Report</option>
+            <option value="anomalies">Anomaly History</option>
+          </select>
+        </div>
+        <div class="rpt-field">
+          <label for="rpt-groupby-select">Group by</label>
+          <select id="rpt-groupby-select" class="tb-select">
+            <option value="user" selected>User</option>
+            <option value="device">Device</option>
+            <option value="event_type">Event Type</option>
+            <option value="group">Device Group</option>
+            <option value="day">Day</option>
+          </select>
+        </div>
+        <div class="rpt-field">
+          <label for="rpt-group-select">Device Group</label>
+          <select id="rpt-group-select" class="tb-select">
+            <option value="all" selected>All</option>
+          </select>
+        </div>
+        <div class="rpt-field">
+          <label for="rpt-time-select">Time</label>
+          <select id="rpt-time-select" class="tb-select">
+            <option value="1">Last Day</option>
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+          </select>
+        </div>
+        <div class="rpt-field">
+          <label for="rpt-format-select">Format</label>
+          <select id="rpt-format-select" class="tb-select">
+            <option value="csv" selected>CSV (Excel)</option>
+            <option value="json">JSON</option>
+            <option value="print">Print / PDF</option>
+          </select>
+        </div>
+        <label class="rpt-check-row" for="rpt-show-traffic">
+          <input type="checkbox" id="rpt-show-traffic">
+          <span>Show Traffic</span>
+        </label>
+        <div id="rpt-feedback" class="rpt-feedback" role="alert" style="display:none"></div>
+      </div>
+      <div class="rpt-modal-ft">
+        <button type="button" class="rds-btn-cancel" id="btn-rpt-cancel">Cancel</button>
+        <button type="button" class="rds-btn-ok" id="btn-rpt-run">OK</button>
+      </div>
     </div>
   </div>
 
