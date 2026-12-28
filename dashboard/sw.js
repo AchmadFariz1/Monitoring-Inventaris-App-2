@@ -2,7 +2,7 @@
 
 const CACHE_NAME = 'eitss-v13';
 const STATIC_ASSETS = [
-  '/',
+  './',
 ];
 
 // Install: pre-cache all static assets
@@ -63,7 +63,7 @@ self.addEventListener('fetch', event => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then(c => c || caches.match('/')))
+      .catch(() => caches.match(event.request).then(c => c || caches.match('./')))
   );
 });
 
