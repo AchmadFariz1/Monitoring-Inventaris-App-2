@@ -46,16 +46,39 @@ function clearDemoSession(){
 
 function getDemoNodes(){
   var now=Math.floor(Date.now()/1000);
-  return [
-    {id:9001,hostname:'PC-LAB-01',group_name:'LAB-404',os_name:'Windows 11',os_platform:'win32',architecture:'x64',cpu_model:'Intel Core i5-11400',cpu_cores:6,cpu_clock:2.6,total_ram:16384,total_disk:524288,ip_address:'192.168.1.11',mac_address:'AA:BB:CC:01:00:01',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:28,ram_percent:46,disk_percent:52,source:'demo'},
-    {id:9002,hostname:'PC-LAB-02',group_name:'LAB-404',os_name:'Windows 11',os_platform:'win32',architecture:'x64',cpu_model:'Intel Core i7-11700',cpu_cores:8,cpu_clock:2.5,total_ram:16384,total_disk:524288,ip_address:'192.168.1.12',mac_address:'AA:BB:CC:01:00:02',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:41,ram_percent:58,disk_percent:47,source:'demo'},
-    {id:9003,hostname:'PC-LAB-03',group_name:'LAB-404',os_name:'Ubuntu 22.04 LTS',os_platform:'linux',architecture:'x64',cpu_model:'AMD Ryzen 5 5600X',cpu_cores:6,cpu_clock:3.7,total_ram:16384,total_disk:524288,ip_address:'192.168.1.13',mac_address:'AA:BB:DD:01:00:03',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:19,ram_percent:37,disk_percent:61,source:'demo'},
-    {id:9004,hostname:'PC-LAB-04',group_name:'LAB-404',os_name:'Windows 11',os_platform:'win32',architecture:'x64',cpu_model:'Intel Core i5-12400',cpu_cores:6,cpu_clock:2.5,total_ram:8192,total_disk:262144,ip_address:'192.168.1.14',mac_address:'AA:BB:CC:01:00:04',username:'Asisten1',agent_type:'Agent',status:'offline',last_seen:now-180,cpu_percent:0,ram_percent:0,disk_percent:64,source:'demo'},
-    {id:9005,hostname:'ANDROID-01',group_name:'Android-Devices',os_name:'Android 13',os_platform:'android',architecture:'arm64',cpu_model:'Qualcomm Snapdragon 888',cpu_cores:8,cpu_clock:2.84,total_ram:8192,total_disk:131072,ip_address:'192.168.2.11',mac_address:'CC:DD:EE:01:00:05',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:22,ram_percent:54,disk_percent:38,source:'demo'},
-    {id:9006,hostname:'ANDROID-02',group_name:'Android-Devices',os_name:'Android 12',os_platform:'android',architecture:'arm64',cpu_model:'MediaTek Dimensity 1200',cpu_cores:8,cpu_clock:3.0,total_ram:6144,total_disk:131072,ip_address:'192.168.2.12',mac_address:'CC:DD:EE:01:00:06',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:35,ram_percent:62,disk_percent:44,source:'demo'},
-    {id:9007,hostname:'SERVER-01',group_name:'Server-Lab',os_name:'Ubuntu Server 22.04 LTS',os_platform:'linux',architecture:'x64',cpu_model:'Intel Xeon E5-2680 v4',cpu_cores:14,cpu_clock:2.4,total_ram:65536,total_disk:2097152,ip_address:'192.168.3.11',mac_address:'DD:EE:FF:01:00:07',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:72,ram_percent:68,disk_percent:57,source:'demo'},
-    {id:9008,hostname:'SERVER-02',group_name:'Server-Lab',os_name:'Ubuntu Server 22.04 LTS',os_platform:'linux',architecture:'x64',cpu_model:'AMD EPYC 7742',cpu_cores:64,cpu_clock:2.25,total_ram:131072,total_disk:4194304,ip_address:'192.168.3.12',mac_address:'DD:EE:FF:01:00:08',username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:48,ram_percent:55,disk_percent:42,source:'demo'}
+  function node(id,hostname,group,osName,platform,ip,cpuModel,totalRam,totalDisk,cpu,ram,disk){
+    return {id:id,hostname:hostname,group_name:group,os_name:osName,os_platform:platform,architecture:platform==='android'?'arm64':'x64',
+      cpu_model:cpuModel,cpu_cores:platform==='android'?8:12,cpu_clock:2.6,total_ram:totalRam,total_disk:totalDisk,
+      ip_address:ip,username:'Asisten1',agent_type:'Agent',status:'online',last_seen:now,cpu_percent:cpu,ram_percent:ram,disk_percent:disk,source:'demo'};
+  }
+  var nodes=[
+    node(22,'ANDROID-01','Android-Devices','Android 13','android','192.168.2.1','Qualcomm Snapdragon 888',8192,131072,58,71,75),
+    node(23,'ANDROID-02','Android-Devices','Android 12','android','192.168.2.2','MediaTek Dimensity 1200',6144,131072,28,47,39),
+    node(24,'ANDROID-03','Android-Devices','Android 11','android','192.168.2.3','Samsung Exynos 2100',8192,262144,69,57,69)
   ];
+  var labIps=['10.167.141.72','10.167.142.128','10.167.140.97','10.167.142.129','10.167.142.132','10.167.140.96','10.167.143.211','10.167.142.134','10.167.142.131','10.167.141.252','10.167.141.233','10.167.140.124','10.167.140.193','10.167.142.130','10.167.142.133','10.167.142.125','10.167.140.217','10.167.143.44','10.167.143.228','10.167.140.241'];
+  var labOs=[
+    'Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 25H2/26200','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300',
+    'Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300',
+    'Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300',
+    'Microsoft Windows 11 Pro - 25H2/26200','Microsoft Windows 11 Pro - 25H2/26200','Microsoft Windows 11 Pro 10.0.26300','Microsoft Windows 11 Pro - 26H2/26300','Microsoft Windows 11 Pro - 26H2/26300'
+  ];
+  var labMetrics=[
+    [52,38,59],[65,73,71],[47,31,81],[32,72,59],[55,35,52],[71,59,59],[46,49,44],[51,66,38],[26,53,72],[66,36,39],
+    [43,73,74],[36,62,36],[72,60,62],[37,38,69],[78,30,82],[20,51,66],[83,66,65],[2.9,31.7,48.8],[25,53,81],[60,46,61]
+  ];
+  for(var i=0;i<20;i++){
+    var n= i+1;
+    var ram=n===7||n===17?16384:(n===18?32628:32768);
+    var disk=n===18?1012902:953867;
+    var cpu=n===18?'Gen Intel(R) Core(TM) i7-12700F':'12th Gen Intel(R) Core(TM) i7-12700F';
+    nodes.push(node(28+i,'404-'+String(n).padStart(2,'0'),'LAB-404',labOs[i],'win32',labIps[i],cpu,ram,disk,labMetrics[i][0],labMetrics[i][1],labMetrics[i][2]));
+  }
+  nodes.push(node(48,'lab-04-MS-7D45','LAB-404','Ubuntu 26.04.1 LTS','linux','10.167.142.149','12th Gen Intel(R) Core(TM) i7-12700F',32768,953344,48,70,41));
+  nodes.push(node(27,'LAPTOP-B79D8JEA','LAB-404','Microsoft Windows 11 Home Single Language 10.0.26300','win32','10.167.143.140','Gen Intel(R) Core(TM) i5-1155G7',7975,488382,29.7,88.8,90.2));
+  nodes.push(node(25,'SERVER-01','Server-Lab','Ubuntu Server 22.04 LTS','linux','192.168.3.1','Intel Xeon E5-2680 v4',65536,2097152,64,43,48));
+  nodes.push(node(26,'SERVER-02','Server-Lab','Ubuntu Server 22.04 LTS','linux','192.168.3.2','AMD EPYC 7742',131072,4194304,64,67,67));
+  return nodes;
 }
 
 function safeAvatarUrl(value){
@@ -87,12 +110,20 @@ function scheduleEventsReload(){
 function setSse(state,txt){
   var b=q('sse-status'),t=q('sse-status-text');
   if(b)b.className='sse-pill sse-'+state;
-  if(t)t.textContent=txt;
+  if(t)t.textContent=(txt==='Live'||txt==='Demo')?'• '+txt:txt;
 }
 
 function setOffline(flag){
   offlineMode=flag;
   var b=q('offline-banner');if(b)b.style.display=flag?'block':'none';
+}
+
+function resetDevicesView(){
+  if(window.EitssDeviceDetail&&window.EitssDeviceDetail.close){
+    try{window.EitssDeviceDetail.close();}catch(e){}
+  }
+  var gv=q('group-detail-view');if(gv)gv.style.display='none';
+  var mv=q('devices-main-view');if(mv)mv.style.display='block';
 }
 
 function navigate(page){
@@ -110,7 +141,22 @@ function navigate(page){
   var ni=document.querySelector('.nav-icon[data-page="'+target+'"]');if(ni)ni.classList.add('active');
   if(target==='events') window.EitssEvents&&window.EitssEvents.loadEvents();
   if(target==='account')window.EitssAccount&&window.EitssAccount.loadGroups();
-  if(target==='devices')window.EitssDevices&&window.EitssDevices.loadDevices();
+  if(target==='devices'){
+    resetDevicesView();
+    window.EitssDevices&&window.EitssDevices.loadDevices();
+  }
+}
+
+function goToPage(page){
+  if(!authenticated){showLoginView();return;}
+  var pages={devices:true,account:true,events:true};
+  var target=pages[page]?page:'devices';
+  try{
+    history.replaceState(null,'','#'+target);
+  }catch(e){
+    try{window.location.hash=target;}catch(_e){}
+  }
+  navigate(target);
 }
 
 function onHash(){
@@ -227,6 +273,7 @@ function applyUserUi(u){
   if(q('account-username-display'))q('account-username-display').textContent=u.username;
   if(q('account-email-display'))   q('account-email-display').textContent=u.email;
   var avatarUrl=safeAvatarUrl(u.avatar_url);
+  if(!avatarUrl){try{avatarUrl=safeAvatarUrl(localStorage.getItem('eitss_avatar')||'');}catch(e){}}
   if(avatarUrl){
     var na=q('nav-avatar');if(na){na.src=avatarUrl;na.style.display='inline-block';}
     var nf=q('nav-avatar-fallback');if(nf)nf.style.display='none';
@@ -287,6 +334,10 @@ function completeDemoLogin(username,password,remember){
 }
 
 async function bootstrap(){
+  var savedBeforeLoad=readDemoSession();
+  var isLocalStatic=(window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1')&&
+    window.location.port!==''&&window.location.port!== '3000';
+  if(savedBeforeLoad&&(isStaticDemoHost()||isLocalStatic)){restoreDemoDashboard(savedBeforeLoad);return;}
   try{
     var res=await fetch('/api/account/me');
     if(res.status===401){clearDemoSession();showLoginView();return;}
@@ -315,6 +366,15 @@ async function bootstrap(){
 
 document.addEventListener('DOMContentLoaded',function(){
   window.addEventListener('hashchange',onHash);
+
+  /* Sidebar navigation: explicit click handling so clicking the active menu
+     always returns to its root view (e.g. closes an open detail view). */
+  document.querySelectorAll('.nav-icon[data-page]').forEach(function(link){
+    link.addEventListener('click',function(e){
+      e.preventDefault();
+      goToPage(link.dataset.page);
+    });
+  });
 
   /* Profile dropdown */
   var pb=q('profile-btn'), dm=q('dropdown-menu');
@@ -388,8 +448,10 @@ document.addEventListener('DOMContentLoaded',function(){
   notesModal&&notesModal.addEventListener('click',function(e){if(e.target===e.currentTarget)notesModal.style.display='none';});
 
   /* My Account link */
-  q('dd-my-account')&&q('dd-my-account').addEventListener('click',function(){
+  q('dd-my-account')&&q('dd-my-account').addEventListener('click',function(e){
+    e.preventDefault();
     dm&&dm.classList.remove('open');
+    goToPage('account');
   });
 
   /* Logout — destroy the session, then swap back to the #login view
@@ -438,7 +500,8 @@ document.addEventListener('DOMContentLoaded',function(){
     if(fb)fb.textContent='';
     if(btn){btn.disabled=true;btn.textContent='Logging in…';}
     try{
-      if(isStaticDemoHost()){
+      if(isStaticDemoHost()||((window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1')&&
+        window.location.port!==''&&window.location.port!== '3000')){
         if(!completeDemoLogin(username,pw,remember)&&fb){
           fb.textContent='Username atau password salah.';
         }
@@ -458,7 +521,7 @@ document.addEventListener('DOMContentLoaded',function(){
         if(window.location.pathname==='/login'||window.location.hash==='#login'){
           try{history.replaceState(null,'','./#devices');}catch(e){}
         }
-      }else if((r.status===404||r.status===405)&&completeDemoLogin(username,pw,remember)){
+      }else if((r.status===404||r.status===405||r.status===501||r.status===503)&&completeDemoLogin(username,pw,remember)){
         /* Demo fallback when the static host has no login endpoint */
       }else{
         if(fb)fb.textContent=d.message||'Username atau password salah.';
@@ -477,7 +540,7 @@ document.addEventListener('DOMContentLoaded',function(){
 
 window._allNodes=[];
 window.EitssApp={currentUser:null,showLoginModal:showLoginModal,hideLoginModal:hideLoginModal,
-  showLoginView:showLoginView,showAppView:showAppView,
+  showLoginView:showLoginView,showAppView:showAppView,navigate:navigate,goToPage:goToPage,
   isAuthenticated:function(){return authenticated;},
   isDemoMode:function(){return demoMode;},getDemoNodes:getDemoNodes};
 })();

@@ -3,10 +3,12 @@
 
 var currentTheme='light';
 var accountInitialized=false;
+var defaultNavIcons={};
 
 function applyTheme(t){
   currentTheme=t==='dark'?'dark':'light';
   document.body.classList.toggle('dark-mode',currentTheme==='dark');
+  try{localStorage.setItem('eitss_theme',currentTheme);}catch(e){}
 }
 
 function q(id){return document.getElementById(id);}
@@ -14,6 +16,12 @@ function q(id){return document.getElementById(id);}
 function safeAvatarUrl(value){
   if(typeof value!=='string')return '';
   return /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(value)||/^https:\/\//i.test(value)?value:'';
+}
+
+function safeIconUrl(value){
+  if(typeof value!=='string')return '';
+  var v=value.trim();
+  return /^(?:https?:\/\/|data:image\/(?:png|jpeg|webp|gif|svg\+xml)[;,])/i.test(v)?v:'';
 }
 
 function setAvatarPreview(container,url){
@@ -47,9 +55,16 @@ function showToast(msg){
   showToast._timer=setTimeout(function(){t.style.display='none';},3000);
 }
 
+function setFeedback(id,msg,kind){
+  var el=q(id);if(!el)return;
+  el.textContent=msg||'';
+  el.className='acct-form-feedback'+(kind?' '+kind:'');
+  el.style.display=msg?'block':'none';
+}
+
 /* Classic computer + network illustration for group cards (36×36) */
 var GROUP_ICON_SVG=
-  '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'+
+  '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'+
     '<line x1="13" y1="8" x2="13" y2="3" stroke="#43a047" stroke-width="1.5"/>'+
     '<line x1="13" y1="8" x2="26" y2="4" stroke="#43a047" stroke-width="1.5"/>'+
     '<line x1="13" y1="8" x2="30" y2="11" stroke="#43a047" stroke-width="1.5"/>'+
@@ -63,42 +78,137 @@ var GROUP_ICON_SVG=
     '<rect x="3" y="28" width="20" height="3.5" rx="1" fill="#2e5a88"/>'+
   '</svg>';
 
+function isDemoMode(){
+  return !!(window.EitssApp&&window.EitssApp.isDemoMode&&window.EitssApp.isDemoMode());
+}
+
+function readLocalArray(key){
+  try{
+    var raw=localStorage.getItem(key);
+    var parsed=raw?JSON.parse(raw):[];
+    return Array.isArray(parsed)?parsed:[];
+  }catch(e){return [];}
+}
+
+function getDemoGroups(){
+  var nodes=[];
+  if(window.EitssApp&&window.EitssApp.getDemoNodes){
+    try{nodes=window.EitssApp.getDemoNodes()||[];}catch(e){nodes=[];}
+  }
+  var groups=[];
+  var seen={};
+  function add(name,rights){
+    if(!name||seen[name])return;
+    seen[name]=true;
+    groups.push({name:name,rights:rights||'Partial Rights'});
+  }
+  nodes.forEach(function(n){add(n.group_name,'Partial Rights');});
+  add('LAB-404','Partial Rights');
+  add('Android-Devices','Partial Rights');
+  add('Server-Lab','Full Rights');
+  readLocalArray('eitss_demo_groups').forEach(function(g){
+    if(!g||!g.name)return;
+    if(seen[g.name]){
+      groups.forEach(function(item){
+        if(item.name===g.name){
+          if(g.rights)item.rights=g.rights;
+          if(g.description)item.description=g.description;
+          if(g.type)item.type=g.type;
+        }
+      });
+      return;
+    }
+    seen[g.name]=true;
+    groups.push({
+      name:g.name,
+      rights:g.rights||'Partial Rights',
+      type:g.type||'static',
+      description:g.description||''
+    });
+  });
+  return groups;
+}
+
+function saveDemoGroup(name,type,description){
+  var list=readLocalArray('eitss_demo_groups');
+  if(!list.some(function(g){return g&&g.name===name;})){
+    list.push({name:name,rights:'Partial Rights',type:type||'static',description:description||''});
+    try{localStorage.setItem('eitss_demo_groups',JSON.stringify(list));}catch(e){}
+  }
+}
+
 function openGroupDetailFromAccount(gName){
-  if(window.location.hash!=='#devices')window.location.hash='devices';
+  if(window.EitssApp&&window.EitssApp.goToPage){
+    window.EitssApp.goToPage('devices');
+  }else if(window.EitssApp&&window.EitssApp.navigate){
+    window.EitssApp.navigate('devices');
+  }else if(window.location.hash!=='#devices'){
+    window.location.hash='devices';
+  }
   if(window.EitssDevices&&window.EitssDevices.openGroupDetail){
     window.EitssDevices.openGroupDetail(gName);
   }
 }
 
+function renderGroups(groups){
+  var el=q('account-groups-list');if(!el)return;
+  el.innerHTML='';
+  if(!groups.length){
+    var empty=document.createElement('div');
+    empty.className='dg-status';
+    empty.textContent='Belum ada grup perangkat.';
+    el.appendChild(empty);
+    return;
+  }
+  groups.forEach(function(g){
+    var card=document.createElement('div');
+    card.className='dg-card';
+    card.setAttribute('role','button');
+    card.tabIndex=0;
+    card.title='Buka detail grup '+g.name;
+    card.setAttribute('aria-label','Buka detail grup '+g.name);
+    card.innerHTML=
+      '<div class="dg-icon">'+GROUP_ICON_SVG+'</div>'+
+      '<div>'+
+        '<div class="dg-name">'+esc(g.name)+'</div>'+
+        '<div class="dg-rights">'+esc(g.rights||'Partial Rights')+'</div>'+
+      '</div>';
+    card.addEventListener('click',function(){openGroupDetailFromAccount(g.name);});
+    card.addEventListener('keydown',function(e){
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();openGroupDetailFromAccount(g.name);}
+    });
+    el.appendChild(card);
+  });
+}
+
 /* Load groups into the account page */
 function loadGroups(){
   var el=q('account-groups-list');if(!el)return;
+  if(isDemoMode()){renderGroups(getDemoGroups());return;}
+  if(!el.children.length){
+    el.innerHTML='<div class="dg-status" role="status">Memuat grup...</div>';
+  }
   fetch('/api/groups').then(function(r){return r.ok?r.json():null;}).then(function(d){
-    if(!d||!d.success)return;
-    el.innerHTML='';
-    (d.groups||[]).forEach(function(g){
-      var card=document.createElement('div');
-      card.className='dg-card';
-      card.setAttribute('role','button');
-      card.tabIndex=0;
-      card.title='Buka detail grup '+g.name;
-      card.setAttribute('aria-label','Buka detail grup '+g.name);
-      card.innerHTML=
-        '<div class="dg-icon">'+GROUP_ICON_SVG+'</div>'+
-        '<div>'+
-          '<div class="dg-name">'+esc(g.name)+'</div>'+
-          '<div class="dg-rights">'+esc(g.rights||'Partial Rights')+'</div>'+
-        '</div>';
-      card.addEventListener('click',function(){openGroupDetailFromAccount(g.name);});
-      card.addEventListener('keydown',function(e){
-        if(e.key==='Enter'||e.key===' '){e.preventDefault();openGroupDetailFromAccount(g.name);}
-      });
-      el.appendChild(card);
-    });
-  }).catch(function(){});
+    if(d&&d.success){
+      renderGroups(d.groups||[]);
+      return;
+    }
+    if(isDemoMode()){
+      renderGroups(getDemoGroups());
+      return;
+    }
+    el.innerHTML='<div class="dg-status error" role="alert">Gagal memuat grup perangkat.</div>';
+  }).catch(function(){
+    if(isDemoMode()){
+      renderGroups(getDemoGroups());
+      return;
+    }
+    el.innerHTML='<div class="dg-status error" role="alert">Gagal memuat grup perangkat.</div>';
+  });
 }
 
 function loadSettings(){
+  if(isDemoMode())return;
   fetch('/api/account/settings').then(function(r){return r.ok?r.json():null;}).then(function(d){
     if(!d||!d.settings)return;
     var s=d.settings;
@@ -106,7 +216,9 @@ function loadSettings(){
     if(q('set-ram'))     q('set-ram').value     =s.ram_threshold||85;
     if(q('set-disk'))    q('set-disk').value    =s.disk_threshold||90;
     if(q('set-interval'))q('set-interval').value=s.heartbeat_interval||30;
-    applyTheme(s.theme||'light');
+    var hasLocalTheme=false;
+    try{hasLocalTheme=!!localStorage.getItem('eitss_theme');}catch(e){}
+    if(!hasLocalTheme)applyTheme(s.theme||'light');
   }).catch(function(){});
 }
 
@@ -114,125 +226,363 @@ function showInline(html){
   var a=q('inline-form-area');if(a)a.innerHTML=html;
 }
 
-function wireLinks(){
-  /* Enable notifications */
-  q('link-notif')&&q('link-notif').addEventListener('click',function(e){
-    e.preventDefault();
-    if(!('Notification' in window)){showToast('Browser tidak mendukung notifikasi.');return;}
-    Notification.requestPermission().then(function(p){
-      if(p==='granted')showToast('Notifikasi diaktifkan.');
-      else showToast('Izin ditolak.');
-    });
+function applyCustomIcons(){
+  var icons={};
+  try{icons=JSON.parse(localStorage.getItem('eitss_custom_icons')||'{}');}catch(e){icons={};}
+  ['devices','account','events'].forEach(function(key){
+    var link=document.querySelector('.nav-icon[data-page="'+key+'"]');
+    if(!link)return;
+    if(!(key in defaultNavIcons))defaultNavIcons[key]=link.innerHTML;
+    var url=safeIconUrl(icons[key]);
+    if(url){
+      link.innerHTML='<img class="nav-custom-icon" src="'+esc(url)+'" alt="">';
+    }else{
+      link.innerHTML=defaultNavIcons[key];
+    }
   });
+}
 
+function openIconsModal(){
+  var m=q('modal-icons-customization');
+  if(!m){
+    showToast('Modal Icons Customization tidak ditemukan.');
+    return;
+  }
+  var icons={};
+  try{icons=JSON.parse(localStorage.getItem('eitss_custom_icons')||'{}');}catch(e){icons={};}
+  ['devices','account','events'].forEach(function(key){
+    var input=q('icon-url-'+key);
+    var preview=q('icon-preview-'+key);
+    var url=safeIconUrl(icons[key]);
+    if(input)input.value=url;
+    if(preview){
+      if(url){preview.src=url;preview.style.display='block';}
+      else{preview.removeAttribute('src');preview.style.display='none';}
+    }
+    var file=q('icon-file-'+key);
+    if(file)file.value='';
+  });
+  setFeedback('icons-custom-feedback','','');
+  m.style.display='flex';
+}
+
+function closeIconsModal(){
+  var m=q('modal-icons-customization');
+  if(m)m.style.display='none';
+}
+
+function openAccountActionModal(title,bodyHtml,footerHtml){
+  var m=q('modal-account-action');
+  var body=q('acct-modal-body');
+  var footer=q('acct-modal-ft');
+  var titleEl=q('acct-modal-title');
+  if(!m||!body||!footer||!titleEl)return null;
+  titleEl.textContent=title||'Account action';
+  body.innerHTML=bodyHtml||'';
+  footer.innerHTML=footerHtml||'';
+  footer.style.display=footerHtml?'flex':'none';
+  m.style.display='flex';
+  return m;
+}
+
+function closeAccountActionModal(){
+  var m=q('modal-account-action');
+  if(m)m.style.display='none';
+  var body=q('acct-modal-body');
+  if(body)body.innerHTML='';
+  var footer=q('acct-modal-ft');
+  if(footer){footer.innerHTML='';footer.style.display='none';}
+}
+
+function closeNewGroupModal(){
+  var m=q('modal-new-group');
+  if(m)m.style.display='none';
+}
+
+function openNewGroupModal(){
+  var m=q('modal-new-group');
+  if(!m)return;
+  if(q('new-group-name'))q('new-group-name').value='';
+  if(q('new-group-type'))q('new-group-type').value='static';
+  if(q('new-group-description'))q('new-group-description').value='';
+  setFeedback('new-group-feedback','','');
+  var btn=q('btn-new-group-save');
+  if(btn){btn.disabled=false;btn.textContent='OK';}
+  m.style.display='flex';
+  setTimeout(function(){if(q('new-group-name'))q('new-group-name').focus();},0);
+}
+
+function wireLinks(){
   /* Localization */
   q('link-locale')&&q('link-locale').addEventListener('click',function(e){
     e.preventDefault();
-    showInline(
-      '<div class="inf-card"><h4>Localization Settings</h4>'+
-      '<div style="display:flex;flex-direction:column;gap:8px">'+
-      '<label style="font-size:12px;font-weight:600">Language'+
-        '<select id="il-lang" class="tb-select" style="margin-left:8px"><option value="id">Indonesia</option><option value="en">English</option></select>'+
-      '</label>'+
-      '<label style="font-size:12px;font-weight:600">Timezone'+
-        '<select id="il-tz" class="tb-select" style="margin-left:8px">'+
-          '<option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>'+
-          '<option value="Asia/Makassar">Asia/Makassar (WITA)</option>'+
-          '<option value="UTC">UTC</option>'+
-        '</select>'+
-      '</label>'+
-      '<button class="tb-btn tb-settings" id="il-loc-save">Simpan</button>'+
-      '<div id="il-loc-fb" style="font-size:12px;min-height:14px"></div>'+
-      '</div></div>'
-    );
-    q('il-loc-save')&&q('il-loc-save').addEventListener('click',function(){
-      fetch('/api/account/settings',{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({language:q('il-lang').value,timezone:q('il-tz').value})})
-      .then(function(){if(q('il-loc-fb'))q('il-loc-fb').textContent='Tersimpan.';});
+    openAccountActionModal('Localization Settings',
+      '<form id="acct-action-form" class="acct-form" novalidate>'+
+        '<div class="acct-field">'+
+          '<label for="il-lang">Language</label>'+
+          '<select id="il-lang" class="tb-select acct-input">'+
+            '<option value="id">Indonesia</option>'+
+            '<option value="en">English</option>'+
+          '</select>'+
+        '</div>'+
+        '<div class="acct-field">'+
+          '<label for="il-tz">Timezone</label>'+
+          '<select id="il-tz" class="tb-select acct-input">'+
+            '<option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>'+
+            '<option value="Asia/Makassar">Asia/Makassar (WITA)</option>'+
+            '<option value="UTC">UTC</option>'+
+          '</select>'+
+        '</div>'+
+        '<div id="il-loc-fb" class="acct-form-feedback" role="alert" style="display:none"></div>'+
+      '</form>',
+      '<button type="button" class="tb-btn tb-plain" id="btn-acct-close">Cancel</button>'+
+      '<button type="submit" form="acct-action-form" class="tb-btn tb-settings" id="btn-acct-submit">OK</button>');
+
+    q('btn-acct-close')&&q('btn-acct-close').addEventListener('click',closeAccountActionModal);
+
+    fetch('/api/account/settings')
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){
+        if(!d||!d.settings)return;
+        if(q('il-lang'))q('il-lang').value=d.settings.language||'id';
+        if(q('il-tz'))q('il-tz').value=d.settings.timezone||'Asia/Jakarta';
+      })
+      .catch(function(){});
+
+    var form=q('acct-action-form');
+    form&&form.addEventListener('submit',function(ev){
+      ev.preventDefault();
+      var lang=q('il-lang')?q('il-lang').value:'id';
+      var tz=q('il-tz')?q('il-tz').value:'Asia/Jakarta';
+      var btn=q('btn-acct-submit');
+      if(btn){btn.disabled=true;btn.textContent='Menyimpan...';}
+      fetch('/api/account/settings',{
+        method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({language:lang,timezone:tz})
+      }).then(function(r){return r.ok?r.json():null;}).then(function(d){
+        if(d&&d.success){
+          setFeedback('il-loc-fb','Pengaturan lokalisasi disimpan.','success');
+          showToast('Pengaturan lokalisasi disimpan.');
+          setTimeout(closeAccountActionModal,450);
+        }else{
+          setFeedback('il-loc-fb','Gagal menyimpan pengaturan lokalisasi.','error');
+          if(btn){btn.disabled=false;btn.textContent='OK';}
+        }
+      }).catch(function(){
+        setFeedback('il-loc-fb','Gagal terhubung ke server.','error');
+        if(btn){btn.disabled=false;btn.textContent='OK';}
+      });
     });
   });
 
   /* Change email */
   q('link-email')&&q('link-email').addEventListener('click',function(e){
     e.preventDefault();
-    showInline(
-      '<div class="inf-card"><h4>Change Email Address</h4>'+
-      '<div style="display:flex;gap:8px;align-items:center">'+
-      '<input type="email" id="il-email" class="tb-filter" placeholder="email@domain.com" style="flex:1">'+
-      '<button class="tb-btn tb-connect" id="il-em-save">Save</button>'+
-      '</div><div id="il-em-fb" style="font-size:12px;margin-top:5px;min-height:14px"></div></div>'
-    );
-    q('il-em-save')&&q('il-em-save').addEventListener('click',function(){
-      var email=q('il-email').value;
+    var currentEmail='';
+    if(window.EitssApp&&window.EitssApp.currentUser&&window.EitssApp.currentUser.email){
+      currentEmail=window.EitssApp.currentUser.email;
+    }
+    openAccountActionModal('Change Email Address',
+      '<form id="acct-action-form" class="acct-form" novalidate>'+
+        '<div class="acct-field">'+
+          '<label for="il-email">Email address</label>'+
+          '<input type="email" id="il-email" class="tb-filter acct-input" placeholder="email@domain.com" autocomplete="email">'+
+        '</div>'+
+        '<div id="il-em-fb" class="acct-form-feedback" role="alert" style="display:none"></div>'+
+      '</form>',
+      '<button type="button" class="tb-btn tb-plain" id="btn-acct-close">Cancel</button>'+
+      '<button type="submit" form="acct-action-form" class="tb-btn tb-settings" id="btn-acct-submit">Save</button>');
+    if(q('il-email'))q('il-email').value=currentEmail;
+    q('btn-acct-close')&&q('btn-acct-close').addEventListener('click',closeAccountActionModal);
+
+    var form=q('acct-action-form');
+    form&&form.addEventListener('submit',function(ev){
+      ev.preventDefault();
+      var emailEl=q('il-email');
+      var email=emailEl?emailEl.value.trim():'';
+      if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+        setFeedback('il-em-fb','Masukkan alamat email yang valid.','error');
+        emailEl&&emailEl.focus();
+        return;
+      }
+      var btn=q('btn-acct-submit');
+      if(btn){btn.disabled=true;btn.textContent='Menyimpan...';}
       fetch('/api/account/email',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email})})
-      .then(function(r){return r.json();}).then(function(d){
-        var fb=q('il-em-fb');if(fb){fb.textContent=d.success?'Email diperbarui.':(d.message||'Gagal.');fb.style.color=d.success?'#16a34a':'#dc2626';}
-        if(d.success){var ed=q('account-email-display');if(ed)ed.textContent=email;}
-      });
+        .then(function(r){return r.json().catch(function(){return {};}).then(function(d){return {ok:r.ok,data:d};});})
+        .then(function(res){
+          var d=res.data||{};
+          if(res.ok&&d.success!==false){
+            if(window.EitssApp&&window.EitssApp.currentUser)window.EitssApp.currentUser.email=email;
+            var ed=q('account-email-display');if(ed)ed.textContent=email;
+            setFeedback('il-em-fb','Email berhasil diperbarui.','success');
+            showToast('Email berhasil diperbarui.');
+            setTimeout(closeAccountActionModal,450);
+          }else{
+            setFeedback('il-em-fb',d.message||'Gagal memperbarui email.','error');
+            if(btn){btn.disabled=false;btn.textContent='Save';}
+          }
+        }).catch(function(){
+          setFeedback('il-em-fb','Gagal terhubung ke server.','error');
+          if(btn){btn.disabled=false;btn.textContent='Save';}
+        });
     });
   });
 
   /* Change password */
   q('link-password')&&q('link-password').addEventListener('click',function(e){
     e.preventDefault();
-    showInline(
-      '<div class="inf-card"><h4>Change Password</h4>'+
-      '<div style="display:flex;flex-direction:column;gap:7px">'+
-      '<input type="password" id="il-oldpw" class="tb-filter" placeholder="Password lama" style="width:100%">'+
-      '<input type="password" id="il-newpw" class="tb-filter" placeholder="Password baru (min 6)" style="width:100%">'+
-      '<button class="tb-btn tb-connect" id="il-pw-save">Update</button>'+
-      '<div id="il-pw-fb" style="font-size:12px;min-height:14px"></div>'+
-      '</div></div>'
-    );
-    q('il-pw-save')&&q('il-pw-save').addEventListener('click',function(){
-      fetch('/api/account/password',{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({oldPassword:q('il-oldpw').value,newPassword:q('il-newpw').value})})
-      .then(function(r){return r.json();}).then(function(d){
-        var fb=q('il-pw-fb');if(fb){fb.textContent=d.message||(d.success?'OK':'Gagal');fb.style.color=d.success?'#16a34a':'#dc2626';}
-      });
+    openAccountActionModal('Change Password',
+      '<form id="acct-action-form" class="acct-form" novalidate>'+
+        '<div class="acct-field">'+
+          '<label for="il-oldpw">Password lama</label>'+
+          '<input type="password" id="il-oldpw" class="tb-filter acct-input" autocomplete="current-password">'+
+        '</div>'+
+        '<div class="acct-field">'+
+          '<label for="il-newpw">Password baru (min. 6 karakter)</label>'+
+          '<input type="password" id="il-newpw" class="tb-filter acct-input" autocomplete="new-password">'+
+        '</div>'+
+        '<div class="acct-field">'+
+          '<label for="il-newpw2">Konfirmasi password baru</label>'+
+          '<input type="password" id="il-newpw2" class="tb-filter acct-input" autocomplete="new-password">'+
+        '</div>'+
+        '<div id="il-pw-fb" class="acct-form-feedback" role="alert" style="display:none"></div>'+
+      '</form>',
+      '<button type="button" class="tb-btn tb-plain" id="btn-acct-close">Cancel</button>'+
+      '<button type="submit" form="acct-action-form" class="tb-btn tb-settings" id="btn-acct-submit">Update</button>');
+    q('btn-acct-close')&&q('btn-acct-close').addEventListener('click',closeAccountActionModal);
+
+    var form=q('acct-action-form');
+    form&&form.addEventListener('submit',function(ev){
+      ev.preventDefault();
+      var oldPw=q('il-oldpw')?q('il-oldpw').value:'';
+      var newPw=q('il-newpw')?q('il-newpw').value:'';
+      var newPw2=q('il-newpw2')?q('il-newpw2').value:'';
+      if(!oldPw||!newPw){
+        setFeedback('il-pw-fb','Password lama dan password baru wajib diisi.','error');
+        return;
+      }
+      if(newPw.length<6){
+        setFeedback('il-pw-fb','Password baru minimal 6 karakter.','error');
+        return;
+      }
+      if(newPw!==newPw2){
+        setFeedback('il-pw-fb','Konfirmasi password baru tidak cocok.','error');
+        return;
+      }
+      var btn=q('btn-acct-submit');
+      if(btn){btn.disabled=true;btn.textContent='Mengupdate...';}
+      fetch('/api/account/password',{
+        method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({oldPassword:oldPw,newPassword:newPw})
+      }).then(function(r){return r.json().catch(function(){return {};}).then(function(d){return {ok:r.ok,data:d};});})
+        .then(function(res){
+          var d=res.data||{};
+          if(res.ok&&d.success!==false){
+            setFeedback('il-pw-fb',d.message||'Password berhasil diperbarui.','success');
+            showToast('Password berhasil diperbarui.');
+            setTimeout(closeAccountActionModal,450);
+          }else{
+            setFeedback('il-pw-fb',d.message||'Gagal memperbarui password.','error');
+            if(btn){btn.disabled=false;btn.textContent='Update';}
+          }
+        }).catch(function(){
+          setFeedback('il-pw-fb','Gagal terhubung ke server.','error');
+          if(btn){btn.disabled=false;btn.textContent='Update';}
+        });
     });
   });
 
   /* Delete account */
   q('link-delete')&&q('link-delete').addEventListener('click',function(e){
     e.preventDefault();
-    showInline(
-      '<div class="inf-card"><h4>Hapus Akun</h4>'+
-      '<p style="font-size:12px;color:#6b7280;margin:6px 0">Tindakan ini tidak dapat dibatalkan.</p>'+
-      '<div style="display:flex;gap:8px;align-items:center">'+
-        '<button class="tb-btn tb-disconnect" id="il-del-confirm">Hapus Akun</button>'+
-        '<button class="tb-btn tb-plain" id="il-del-cancel">Batal</button>'+
-      '</div>'+
-      '<div id="il-del-fb" style="font-size:12px;margin-top:6px;min-height:14px"></div>'+
-      '</div>'
-    );
-    q('il-del-cancel')&&q('il-del-cancel').addEventListener('click',function(){ showInline(''); });
-    q('il-del-confirm')&&q('il-del-confirm').addEventListener('click',function(){
-      var fb=q('il-del-fb');
-      if(fb){ fb.textContent='Fitur hapus akun dinonaktifkan pada mode demo.'; fb.style.color='#92400e'; }
-    });
+    openAccountActionModal('Delete Account',
+      '<div class="acct-form">'+
+        '<p class="acct-note">Penghapusan akun tidak tersedia dari dashboard ini. Hubungi administrator server untuk menonaktifkan atau menghapus akun.</p>'+
+      '</div>',
+      '<button type="button" class="tb-btn tb-plain" id="btn-acct-close">Close</button>');
+    q('btn-acct-close')&&q('btn-acct-close').addEventListener('click',closeAccountActionModal);
   });
 
   /* Create login token */
   q('link-token')&&q('link-token').addEventListener('click',function(e){
     e.preventDefault();
-    fetch('/api/account/token',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
-    .then(function(r){return r.json();}).then(function(d){
-      if(!d.success)return;
-      var out=q('token-output-global');
-      if(out){
-        out.replaceChildren();
-        var label=document.createElement('strong');
-        label.textContent='API Key (simpan sekarang, tidak tampil lagi):';
-        var code=document.createElement('code');
-        code.textContent=String(d.token||'');
-        code.style.fontSize='12px';
-        code.style.wordBreak='break-all';
-        out.appendChild(label);
-        out.appendChild(document.createElement('br'));
-        out.appendChild(code);
-        out.style.display='block';
-      }
+    openAccountActionModal('Create Login Token',
+      '<form id="acct-action-form" class="acct-form" novalidate>'+
+        '<p class="acct-note">Buat API key baru untuk menghubungkan agent ke server. Simpan token setelah dibuat karena tidak ditampilkan lagi.</p>'+
+        '<div class="acct-field">'+
+          '<label for="il-token-label">Label (opsional)</label>'+
+          '<input type="text" id="il-token-label" class="tb-filter acct-input" maxlength="80" placeholder="misal: Agent Lab">'+
+        '</div>'+
+        '<div id="il-tok-fb" class="acct-form-feedback" role="alert" style="display:none"></div>'+
+        '<div id="il-token-output" class="acct-token-box" style="display:none"></div>'+
+      '</form>',
+      '<button type="button" class="tb-btn tb-plain" id="btn-acct-close">Cancel</button>'+
+      '<button type="submit" form="acct-action-form" class="tb-btn tb-settings" id="btn-acct-submit">Create Token</button>');
+    q('btn-acct-close')&&q('btn-acct-close').addEventListener('click',closeAccountActionModal);
+
+    var form=q('acct-action-form');
+    form&&form.addEventListener('submit',function(ev){
+      ev.preventDefault();
+      if(form.dataset.tokenCreated==='1')return;
+      var label=q('il-token-label')?q('il-token-label').value.trim():'';
+      var btn=q('btn-acct-submit');
+      if(btn){btn.disabled=true;btn.textContent='Membuat...';}
+      fetch('/api/account/token',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(label?{label:label}:{})
+      }).then(function(r){return r.json().catch(function(){return {};}).then(function(d){return {ok:r.ok,data:d};});})
+        .then(function(res){
+          var d=res.data||{};
+          if(!(res.ok&&d.success)||!d.token){
+            setFeedback('il-tok-fb',d.message||'Gagal membuat token.','error');
+            if(btn){btn.disabled=false;btn.textContent='Create Token';}
+            return;
+          }
+          var token=String(d.token);
+          var out=q('il-token-output');
+          if(out){
+            out.replaceChildren();
+            var labelEl=document.createElement('strong');
+            labelEl.textContent='API Key (simpan sekarang, tidak tampil lagi):';
+            var code=document.createElement('code');
+            code.textContent=token;
+            out.appendChild(labelEl);
+            out.appendChild(code);
+            out.style.display='block';
+          }
+          var oldOut=q('token-output-global');
+          if(oldOut){
+            oldOut.replaceChildren();
+            var oldLabel=document.createElement('strong');
+            oldLabel.textContent='API Key (simpan sekarang, tidak tampil lagi):';
+            var oldCode=document.createElement('code');
+            oldCode.textContent=token;
+            oldCode.style.fontSize='12px';
+            oldCode.style.wordBreak='break-all';
+            oldOut.appendChild(oldLabel);
+            oldOut.appendChild(document.createElement('br'));
+            oldOut.appendChild(oldCode);
+            oldOut.style.display='block';
+          }
+          if(btn){
+            btn.disabled=false;
+            btn.type='button';
+            btn.textContent='Copy Token';
+            btn.addEventListener('click',function(){
+              if(navigator.clipboard&&navigator.clipboard.writeText){
+                navigator.clipboard.writeText(token).then(function(){showToast('Token disalin.');}).catch(function(){showToast('Salin token secara manual.');});
+              }else{
+                showToast('Salin token secara manual.');
+              }
+            });
+          }
+          var form=q('acct-action-form');
+          if(form)form.dataset.tokenCreated='1';
+          setFeedback('il-tok-fb','Token berhasil dibuat.','success');
+        }).catch(function(){
+          setFeedback('il-tok-fb','Gagal terhubung ke server.','error');
+          if(btn){btn.disabled=false;btn.textContent='Create Token';}
+        });
     });
   });
 
@@ -241,120 +591,176 @@ function wireLinks(){
     e.preventDefault();
     var next=currentTheme==='dark'?'light':'dark';
     applyTheme(next);
-    fetch('/api/account/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme:next})});
-    showInline('<div class="inf-card"><p>Tema: <strong>'+next+'</strong></p></div>');
+    if(window.EitssApp&&window.EitssApp.currentUser)window.EitssApp.currentUser.theme=next;
+    fetch('/api/account/settings',{
+      method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({theme:next})
+    }).catch(function(){});
+    showToast(next==='dark'?'Tema gelap aktif.':'Tema terang aktif.');
   });
 
   /* Icons Customization */
-  function applyCustomIcons() {
-    var icons = {};
-    try { icons = JSON.parse(localStorage.getItem('eitss_custom_icons') || '{}'); } catch (e) { icons = {}; }
-    var map = {
-      devices: { link: document.querySelector('.nav-link[data-page="devices"]'), fallback: '🖥️' },
-      account: { link: document.querySelector('.nav-link[data-page="account"]'), fallback: '👤' },
-      events:  { link: document.querySelector('.nav-link[data-page="events"]'),  fallback: '📝' }
-    };
-    Object.keys(map).forEach(function (key) {
-      var item = map[key];
-      if (!item.link) return;
-      var iconSpan = item.link.querySelector('.nav-icon');
-      if (!iconSpan) return;
-      var url = typeof icons[key] === 'string' ? icons[key] : '';
-      if (url) {
-        iconSpan.innerHTML = '<img src="' + esc(url) + '" alt="" style="width:18px;height:18px;object-fit:contain;vertical-align:middle">';
-      } else {
-        iconSpan.textContent = item.fallback;
-      }
-    });
-  }
-
-  function openIconsModal() {
-    var m = q('modal-icons-customization');
-    if (!m) {
-      showInline('<div class="inf-card"><p>Modal Icons Customization tidak ditemukan.</p></div>');
-      return;
-    }
-    var icons = {};
-    try { icons = JSON.parse(localStorage.getItem('eitss_custom_icons') || '{}'); } catch (e) { icons = {}; }
-    ['devices','account','events'].forEach(function (key) {
-      var input = q('icon-url-' + key);
-      var preview = q('icon-preview-' + key);
-      if (input) input.value = icons[key] || '';
-      if (preview) {
-        if (icons[key]) { preview.src = icons[key]; preview.style.display = 'inline-block'; }
-        else { preview.removeAttribute('src'); preview.style.display = 'none'; }
-      }
-      var file = q('icon-file-' + key);
-      if (file) file.value = '';
-    });
-    var fb = q('icons-custom-feedback');
-    if (fb) { fb.textContent = ''; fb.className = 'rds-feedback'; fb.style.display = 'none'; }
-    m.style.display = 'flex';
-  }
-
-  function closeIconsModal() {
-    var m = q('modal-icons-customization');
-    if (m) m.style.display = 'none';
-  }
-
-  function wireIconsModal() {
-    var m = q('modal-icons-customization');
-    if (!m) return;
-    q('btn-close-icons') && q('btn-close-icons').addEventListener('click', closeIconsModal);
-    q('btn-cancel-icons') && q('btn-cancel-icons').addEventListener('click', closeIconsModal);
-    m.addEventListener('click', function (e) { if (e.target === m) closeIconsModal(); });
-
-    ['devices','account','events'].forEach(function (key) {
-      var uploadBtn = q('icon-upload-' + key);
-      var fileInput = q('icon-file-' + key);
-      var urlInput = q('icon-url-' + key);
-      var preview = q('icon-preview-' + key);
-      if (uploadBtn && fileInput) {
-        uploadBtn.addEventListener('click', function () { fileInput.click(); });
-        fileInput.addEventListener('change', function () {
-          var file = fileInput.files && fileInput.files[0];
-          if (!file) return;
-          var okType = /image\/(svg\+xml|png|jpeg)/.test(file.type);
-          if (!okType) {
-            var fb = q('icons-custom-feedback');
-            if (fb) { fb.textContent = 'Format harus SVG, PNG, atau JPEG.'; fb.className = 'rds-feedback error'; fb.style.display = 'block'; }
-            return;
-          }
-          var reader = new FileReader();
-          reader.onload = function () {
-            if (urlInput) urlInput.value = String(reader.result || '');
-            if (preview) { preview.src = String(reader.result || ''); preview.style.display = 'inline-block'; }
-          };
-          reader.readAsDataURL(file);
-        });
-      }
-      if (urlInput && preview) {
-        urlInput.addEventListener('input', function () {
-          var v = urlInput.value.trim();
-          if (v) { preview.src = v; preview.style.display = 'inline-block'; }
-          else { preview.removeAttribute('src'); preview.style.display = 'none'; }
-        });
-      }
-    });
-
-    q('btn-ok-icons') && q('btn-ok-icons').addEventListener('click', function () {
-      var icons = {};
-      ['devices','account','events'].forEach(function (key) {
-        var input = q('icon-url-' + key);
-        var v = input ? input.value.trim() : '';
-        if (v) icons[key] = v;
-      });
-      try { localStorage.setItem('eitss_custom_icons', JSON.stringify(icons)); } catch (e) {}
-      applyCustomIcons();
-      var fb = q('icons-custom-feedback');
-      if (fb) { fb.textContent = 'Ikon berhasil disimpan.'; fb.className = 'rds-feedback success'; fb.style.display = 'block'; }
-      setTimeout(closeIconsModal, 500);
-    });
-  }
-
   q('link-icons')&&q('link-icons').addEventListener('click',function(e){
     e.preventDefault();
     openIconsModal();
+  });
+}
+
+function wireIconsModal(){
+  var m=q('modal-icons-customization');
+  if(!m)return;
+  q('btn-close-icons')&&q('btn-close-icons').addEventListener('click',closeIconsModal);
+  q('btn-cancel-icons')&&q('btn-cancel-icons').addEventListener('click',closeIconsModal);
+  m.addEventListener('click',function(e){if(e.target===m)closeIconsModal();});
+
+  ['devices','account','events'].forEach(function(key){
+    var uploadBtn=q('icon-upload-'+key);
+    var fileInput=q('icon-file-'+key);
+    var urlInput=q('icon-url-'+key);
+    var preview=q('icon-preview-'+key);
+    if(uploadBtn&&fileInput){
+      uploadBtn.addEventListener('click',function(){fileInput.click();});
+      fileInput.addEventListener('change',function(){
+        var file=fileInput.files&&fileInput.files[0];
+        if(!file)return;
+        var okType=/^image\/(svg\+xml|png|jpeg)$/.test(file.type)||/\.(svg|png|jpe?g)$/i.test(file.name);
+        if(!okType){
+          setFeedback('icons-custom-feedback','Format harus SVG, PNG, atau JPEG.','error');
+          fileInput.value='';
+          return;
+        }
+        if(file.size>1024*1024){
+          setFeedback('icons-custom-feedback','Ukuran file maksimal 1 MB.','error');
+          fileInput.value='';
+          return;
+        }
+        var reader=new FileReader();
+        reader.onload=function(){
+          var url=String(reader.result||'');
+          if(urlInput)urlInput.value=url;
+          if(preview){preview.src=url;preview.style.display='block';}
+          setFeedback('icons-custom-feedback','','');
+        };
+        reader.onerror=function(){setFeedback('icons-custom-feedback','Gagal membaca file gambar.','error');};
+        reader.readAsDataURL(file);
+      });
+    }
+    if(urlInput&&preview){
+      urlInput.addEventListener('input',function(){
+        var v=urlInput.value.trim();
+        var url=safeIconUrl(v);
+        if(url){preview.src=url;preview.style.display='block';}
+        else{preview.removeAttribute('src');preview.style.display='none';}
+      });
+    }
+  });
+
+  q('btn-ok-icons')&&q('btn-ok-icons').addEventListener('click',function(){
+    var icons={};
+    var invalid=false;
+    ['devices','account','events'].forEach(function(key){
+      var input=q('icon-url-'+key);
+      var v=input?input.value.trim():'';
+      if(!v)return;
+      var url=safeIconUrl(v);
+      if(!url){invalid=true;return;}
+      icons[key]=url;
+    });
+    if(invalid){
+      setFeedback('icons-custom-feedback','URL ikon harus diawali https:// atau berupa data:image/.','error');
+      return;
+    }
+    try{
+      localStorage.setItem('eitss_custom_icons',JSON.stringify(icons));
+    }catch(e){
+      setFeedback('icons-custom-feedback','Gagal menyimpan ikon (penyimpanan browser penuh).','error');
+      return;
+    }
+    applyCustomIcons();
+    setFeedback('icons-custom-feedback','Ikon berhasil disimpan.','success');
+    showToast('Ikon sidebar diperbarui.');
+    setTimeout(closeIconsModal,450);
+  });
+}
+
+function wireAccountActionModal(){
+  var m=q('modal-account-action');
+  if(!m)return;
+  q('btn-close-account-action')&&q('btn-close-account-action').addEventListener('click',closeAccountActionModal);
+  m.addEventListener('click',function(e){if(e.target===m)closeAccountActionModal();});
+}
+
+function wireNewGroupModal(){
+  var m=q('modal-new-group');
+  if(!m)return;
+  q('btn-new-group')&&q('btn-new-group').addEventListener('click',openNewGroupModal);
+  q('btn-close-new-group')&&q('btn-close-new-group').addEventListener('click',closeNewGroupModal);
+  q('btn-new-group-cancel')&&q('btn-new-group-cancel').addEventListener('click',closeNewGroupModal);
+  m.addEventListener('click',function(e){if(e.target===m)closeNewGroupModal();});
+
+  var form=q('form-new-group');
+  if(!form)return;
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var nameEl=q('new-group-name');
+    var name=nameEl?nameEl.value.trim():'';
+    var typeEl=q('new-group-type');
+    var type=typeEl?typeEl.value:'static';
+    var descEl=q('new-group-description');
+    var description=descEl?descEl.value.trim():'';
+    if(!name){
+      setFeedback('new-group-feedback','Nama grup wajib diisi.','error');
+      nameEl&&nameEl.focus();
+      return;
+    }
+    var btn=q('btn-new-group-save');
+    if(btn){btn.disabled=true;btn.textContent='Membuat...';}
+    function resetBtn(){if(btn){btn.disabled=false;btn.textContent='OK';}}
+    function success(msg){
+      resetBtn();
+      closeNewGroupModal();
+      loadGroups();
+      window.EitssDevices&&window.EitssDevices.loadDevices&&window.EitssDevices.loadDevices();
+      showToast(msg||'Grup dibuat.');
+    }
+    var demo=isDemoMode();
+    fetch('/api/groups',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:name,rights:'Partial Rights',type:type,description:description})
+    }).then(function(r){
+      if(r.ok){
+        return r.json().catch(function(){return {success:true};}).then(function(d){
+          if(d&&d.success===false){
+            setFeedback('new-group-feedback',d.message||'Gagal membuat grup.','error');
+            resetBtn();
+            return;
+          }
+          success('Grup '+name+' dibuat.');
+        });
+      }
+      if(r.status===403){
+        setFeedback('new-group-feedback','Izin ditolak.','error');
+        resetBtn();
+        return;
+      }
+      if(demo&&(r.status===404||r.status===405||r.status===503)){
+        saveDemoGroup(name,type,description);
+        success('Grup '+name+' dibuat (mode demo).');
+        return;
+      }
+      return r.json().catch(function(){return {};}).then(function(d){
+        setFeedback('new-group-feedback',(d&&d.message)||'Gagal membuat grup.','error');
+        resetBtn();
+      });
+    }).catch(function(){
+      if(demo){
+        saveDemoGroup(name,type,description);
+        success('Grup '+name+' dibuat (mode demo).');
+      }else{
+        setFeedback('new-group-feedback','Gagal terhubung ke server.','error');
+        resetBtn();
+      }
+    });
   });
 }
 
@@ -363,50 +769,51 @@ window.EitssAccount={
     if(accountInitialized)return;
     accountInitialized=true;
     wireLinks();
+    wireAccountActionModal();
+    wireIconsModal();
+    wireNewGroupModal();
 
     /* Avatar upload */
+    q('btn-change-avatar')&&q('btn-change-avatar').addEventListener('click',function(){
+      var input=q('avatar-file-input');
+      if(input){
+        input.value='';
+        input.click();
+      }
+    });
     q('avatar-file-input')&&q('avatar-file-input').addEventListener('change',function(e){
       var file=e.target.files&&e.target.files[0];if(!file)return;
+      if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){
+        showToast('Pilih gambar PNG, JPEG, WebP, atau GIF.');
+        e.target.value='';
+        return;
+      }
       var reader=new FileReader();
       reader.onload=function(){
         var url=safeAvatarUrl(reader.result);
         if(!url){showToast('Pilih gambar PNG, JPEG, WebP, atau GIF.');return;}
-        fetch('/api/account/avatar',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar_url:url})});
         setAvatarPreview(q('account-avatar-preview'),url);
         var na=q('nav-avatar');if(na){na.src=url;na.style.display='inline-block';}
         var nf=q('nav-avatar-fallback');if(nf)nf.style.display='none';
-      };
-      reader.readAsDataURL(file);
-    });
-
-    /* New group button */
-    q('btn-new-group')&&q('btn-new-group').addEventListener('click',function(){
-      showInline(
-        '<div class="inf-card"><h4>Grup Baru</h4>'+
-        '<div style="display:flex;gap:8px;align-items:center">'+
-          '<input type="text" id="il-new-group-name" class="tb-filter" placeholder="Nama grup baru (misal: LAB-405)" style="flex:1">'+
-          '<button class="tb-btn tb-connect" id="il-new-group-save">Buat</button>'+
-          '<button class="tb-btn tb-plain" id="il-new-group-cancel">Batal</button>'+
-        '</div>'+
-        '<div id="il-new-group-fb" style="font-size:12px;margin-top:6px;min-height:14px"></div>'+
-        '</div>'
-      );
-      q('il-new-group-cancel')&&q('il-new-group-cancel').addEventListener('click',function(){ showInline(''); });
-      q('il-new-group-save')&&q('il-new-group-save').addEventListener('click',function(){
-        var nameEl=q('il-new-group-name');
-        var name=nameEl?nameEl.value.trim():'';
-        var fb=q('il-new-group-fb');
-        if(!name){ if(fb){fb.textContent='Nama grup wajib diisi.'; fb.style.color='#dc2626';} return; }
-        fetch('/api/groups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
-        .then(function(r){
+        try{localStorage.setItem('eitss_avatar',url);}catch(err){showToast('Gambar terlalu besar untuk disimpan di browser.');}
+        fetch('/api/account/avatar',{
+          method:'PUT',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({avatar_url:url})
+        }).then(function(r){
           if(r.ok){
-            loadGroups();window.EitssDevices&&window.EitssDevices.loadDevices();
-            if(fb){fb.textContent='Grup dibuat.'; fb.style.color='#16a34a';}
-            setTimeout(function(){ showInline(''); }, 500);
-          } else if(r.status===403){ showToast('Izin ditolak.'); }
-          else { return r.json().then(function(d){ if(fb){fb.textContent=(d&&d.message)||'Gagal membuat grup.'; fb.style.color='#dc2626';} }).catch(function(){ if(fb){fb.textContent='Gagal membuat grup.'; fb.style.color='#dc2626';} }); }
-        }).catch(function(){ if(fb){fb.textContent='Gagal membuat grup.'; fb.style.color='#dc2626';} });
-      });
+            if(window.EitssApp&&window.EitssApp.currentUser)window.EitssApp.currentUser.avatar_url=url;
+            showToast('Foto profil diperbarui.');
+          }else if(isDemoMode()&&(r.status===404||r.status===405||r.status===503)){
+            showToast('Foto profil disimpan di browser (mode demo).');
+          }else{
+            showToast('Foto profil diperbarui di perangkat ini.');
+          }
+        }).catch(function(){
+          showToast(isDemoMode()?'Foto profil disimpan di browser (mode demo).':'Foto profil diperbarui di perangkat ini.');
+        });
+      };
+      reader.onerror=function(){showToast('Gagal membaca file gambar.');};
+      reader.readAsDataURL(file);
     });
 
     /* ── Remote Desktop Settings modal (Settings button in toolbar) ── */
@@ -519,7 +926,18 @@ window.EitssAccount={
         });
     });
 
-    wireIconsModal();
+    /* Close account modals with Escape */
+    document.addEventListener('keydown', function(e) {
+      if (e.key !== 'Escape') return;
+      var actionModal = q('modal-account-action');
+      if (actionModal && actionModal.style.display === 'flex') { closeAccountActionModal(); return; }
+      var newGroupModal = q('modal-new-group');
+      if (newGroupModal && newGroupModal.style.display === 'flex') { closeNewGroupModal(); return; }
+      var iconsModal = q('modal-icons-customization');
+      if (iconsModal && iconsModal.style.display === 'flex') { closeIconsModal(); return; }
+      if (sm && sm.style.display === 'flex') closeSettingsModal();
+    });
+
     applyCustomIcons();
     loadSettings();
     loadGroups();
@@ -531,5 +949,3 @@ window.EitssAccount={
   applyCustomIcons:applyCustomIcons,
 };
 })();
-
-

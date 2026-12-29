@@ -33,11 +33,6 @@
       </div>
     </div>
     <div class="navbar-right">
-      <!-- SSE live indicator -->
-      <span id="sse-status" class="sse-pill sse-connecting" title="Stream status">
-        <span class="sse-dot"></span>
-        <span id="sse-status-text">Connecting</span>
-      </span>
       <!-- Login link (only while logged out; hidden by CSS once authenticated) -->
       <button type="button" class="nav-login-btn" id="btn-nav-login">Login</button>
       <!-- Profile dropdown -->
@@ -285,14 +280,6 @@
                 </select>
               </label>
             </div>
-          </div>
-
-          <!-- Compact tools row: agent onboarding and MeshSync -->
-          <div class="device-extra-bar" aria-label="Alat tambahan perangkat">
-            <button type="button" class="tb-extra-btn" id="btn-connect-agent"
-              title="Hubungkan Agent PC Lain">+ Connect Agent</button>
-            <button type="button" class="tb-extra-btn" id="btn-mesh-sync" hidden
-              title="Sinkronisasi perangkat dari MeshCentral Server">MeshSync</button>
           </div>
 
           <!-- Device groups + cards container -->
@@ -1148,7 +1135,7 @@
       </div>
       <div class="modal-foot" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
         <button type="button" class="btn" id="btn-rdp-download">Download File .rdp</button>
-        <button type="button" class="btn btn-primary" id="btn-rdp-web-sim">Buka Web-RDP (Mode Simulasi)</button>
+        <button type="button" class="btn btn-primary" id="btn-rdp-web-sim">Tampilkan Layar Agent di Web</button>
       </div>
     </div>
   </div>

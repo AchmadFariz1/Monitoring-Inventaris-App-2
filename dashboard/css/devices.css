@@ -65,32 +65,6 @@
 }
 .tb-right { margin-left: auto; }
 
-/* Compact secondary row: agent onboarding and MeshSync */
-.device-extra-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 10px 0;
-  padding: 0 2px;
-  font-size: 11px;
-  color: #4b5563;
-}
-.tb-extra-btn {
-  background: transparent;
-  border: 1px solid #cfd6de;
-  border-radius: 3px;
-  color: #1f3a5f;
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 8px;
-  cursor: pointer;
-  line-height: 1.3;
-}
-.tb-extra-btn:hover { background: #eef2f6; }
-.tb-extra-btn:focus-visible { outline: 2px solid #2b579a; outline-offset: 1px; }
-.tb-extra-btn:disabled { opacity: .55; cursor: not-allowed; }
-
 .toolbar-bar .tb-btn {
   height: 26px;
   padding: 0 10px;
@@ -154,11 +128,30 @@
 }
 
 .tb-auto-cb {
-  accent-color: #6c757d;
-  width: 13px;
-  height: 13px;
+  appearance: none;
+  width: 44px;
+  height: 20px;
+  border-radius: 10px;
+  background: #cccccc;
+  border: none;
   margin: 0;
+  position: relative;
+  cursor: pointer;
+  outline: none;
 }
+.tb-auto-cb:checked { background: #28a745; }
+.tb-auto-cb::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.2s ease;
+}
+.tb-auto-cb:checked::after { transform: translateX(24px); }
 
 .toolbar-bar .tb-filter {
   width: 180px;
@@ -312,10 +305,10 @@
 /* ── Screen Preview Tile (Grid Card) ────────────────── */
 .node-card {
   position: relative;
-  border: 1px solid #cfd5dc;
-  border-radius: 4px;
+  border: 1px solid #c8c8c8;
+  border-radius: 1px;
   padding: 0;
-  background: #000000;
+  background: #ffffff;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -330,18 +323,18 @@
 
 .node-card.disconnected {
   opacity: 1;
-  border-color: #cfd5dc;
+  border-color: #c8c8c8;
 }
 
-/* Card Header */
+/* Card Header: only OS icon + hostname */
 .nc-top {
-  background: #eef1f4;
+  background: #d9dadb;
   height: 26px;
   padding: 3px 8px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #d7dce2;
+  gap: 6px;
+  border-bottom: 1px solid #c8c8c8;
   flex-shrink: 0;
 }
 
@@ -369,44 +362,6 @@
   text-overflow: ellipsis;
 }
 
-.nc-conn-state {
-  font-size: 10px;
-  font-weight: 600;
-  color: #6b7280;
-  white-space: nowrap;
-}
-.nc-conn-state.connected { color: #166534; }
-.nc-conn-state.connecting { color: #b45309; }
-.nc-conn-state.disconnected { color: #6b7280; }
-.nc-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.nc-dot.online,
-.nc-dot.connected { background: #22c55e; }
-.nc-dot.connecting { background: #f59e0b; }
-.nc-dot.offline,
-.nc-dot.disconnected { background: #9ca3af; }
-
-.nc-state-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.nc-mc-badge {
-  font-size: 9px;
-  font-weight: 700;
-  background: #2b579a;
-  color: #ffffff;
-  padding: 1px 4px;
-  border-radius: 2px;
-  margin-right: 4px;
-}
-
 /* Card Body (Black Screen Preview) */
 .nc-screen {
   flex: 1;
@@ -418,42 +373,22 @@
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
+  position: relative;
 }
-.devices-container.view-grid .nc-screen { position: relative; }
-.devices-container.view-grid .nc-disconnected-txt:not(.nc-screen-wait) {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #8b949e;
-  font-size: 12px;
-  font-weight: 500;
-  background: #050607;
-}
-.devices-container.view-grid .nc-disconnected-txt:not(.nc-screen-wait)[hidden] { display: none !important; }
-
 .nc-screen > [hidden] { display: none !important; }
 
 .nc-disconnected-txt {
-  color: var(--status-offline-live, #ffffff);
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 600;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 2px 6px;
+  border-radius: 2px;
+  z-index: 1;
 }
-.nc-connecting-txt {
-  color: #f59e0b;
-}
-
-.nc-live-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: Consolas, 'Courier New', monospace;
-  font-size: 11px;
-  color: var(--status-online-live, #4ade80);
-}
-
-.nc-live-status { font-weight: 700; }
 
 .nc-list-status.online {
   color: var(--status-online-text, #166534);
@@ -466,32 +401,6 @@
 .nc-list-status.offline {
   color: var(--status-offline-text, #991b1b);
   font-weight: 700;
-}
-
-.nc-live-info {
-  font-family: Consolas, 'Courier New', monospace;
-  font-size: 11px;
-  color: #d1d5db;
-  line-height: 1.45;
-  margin-top: 4px;
-}
-
-.nc-live-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  font-family: Consolas, 'Courier New', monospace;
-  font-size: 11px;
-  border-top: 1px solid #262626;
-  padding-top: 5px;
-}
-
-.nc-live-chip {
-  color: #e5e7eb;
-  text-align: center;
-  background: #141414;
-  padding: 2px 4px;
-  border-radius: 2px;
 }
 
 /* ── List / Compact / Detailed Views (Zebra-striped rows) ── */
@@ -541,12 +450,6 @@
   flex-shrink: 0;
   justify-content: flex-start;
   gap: 8px;
-}
-
-.devices-container.view-list .nc-dot,
-.devices-container.view-compact .nc-dot,
-.devices-container.view-detailed .nc-dot {
-  display: none;
 }
 
 .devices-container.view-list .nc-screen,
@@ -895,69 +798,6 @@
 }
 .rdp-cred-ok:hover { background: #1d5ae0; }
 
-/* ── Device Log button (per card) ─────────────────────── */
-.nc-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 5px 8px;
-  background: #e6e6e6;
-  border-top: 1px solid #cccccc;
-  flex-shrink: 0;
-}
-.nc-log-btn,.nc-group-action-btn {
-  background: #2b579a;
-  color: #ffffff;
-  border: 1px solid #1e4278;
-  border-radius: 3px;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 10px;
-  cursor: pointer;
-  line-height: 1.4;
-}
-.nc-log-btn:hover,.nc-group-action-btn:hover { background: #1e4278; }
-.nc-group-action-btn { display: none; }
-.devices-container.view-list .nc-group-action-btn,
-.devices-container.view-compact .nc-group-action-btn,
-.devices-container.view-detailed .nc-group-action-btn { display: inline-flex; }
-.devices-container.view-list .nc-actions { gap: 6px; }
-
-.devices-container.view-list .nc-actions,
-.devices-container.view-compact .nc-actions,
-.devices-container.view-detailed .nc-actions {
-  background: transparent;
-  border-top: none;
-  padding: 0 0 0 10px;
-}
-
-/* Grid cards: keep the card clean, reveal Log only on hover or keyboard focus */
-.devices-container.view-grid .nc-actions {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
-  padding: 0;
-  background: transparent;
-  border: none;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-.devices-container.view-grid .node-card:hover .nc-actions,
-.devices-container.view-grid .node-card:focus-within .nc-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-.devices-container.view-grid .nc-group-action-btn { display: none; }
-.devices-container.view-grid .nc-log-btn {
-  background: rgba(18, 28, 45, 0.88);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  padding: 4px 10px;
-}
-.devices-container.view-grid .nc-log-btn:hover { background: rgba(18, 28, 45, 0.98); }
-
 /* ── Device Log History Modal ─────────────────────────── */
 /* Colours come from main.css theme variables, so the modal
    follows body.dark-mode automatically (no hard-coded theme). */
@@ -1053,59 +893,6 @@ body.dark-mode .dlog-type.t-recovery   { color: #4ade80; border-color: #4ade80; 
 body.dark-mode .dlog-type.t-powered_on { color: #60a5fa; border-color: #60a5fa; }
 body.dark-mode .dlog-type.t-group_change { color: #c084fc; border-color: #c084fc; }
 
-/* ── Live screen/camera image in card ────────────────────── */
-.nc-live-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  background: #000000;
-}
-
-/* ── View toggle buttons in card header ──────────────────── */
-.nc-view-toggle {
-  display: inline-flex;
-  border: 1px solid #cccccc;
-  border-radius: 3px;
-  overflow: hidden;
-  background: #ffffff;
-  font-size: 11px;
-}
-.nc-view-btn {
-  background: #ffffff;
-  border: none;
-  border-right: 1px solid #cccccc;
-  padding: 2px 6px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #444444;
-  line-height: 1;
-}
-.nc-view-btn:last-child { border-right: none; }
-.nc-view-btn.active {
-  background: #2b579a;
-  color: #ffffff;
-}
-.nc-view-btn:hover:not(.active):not(.disabled) { background: #f0f0f0; }
-.nc-view-btn.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-body.dark-mode .nc-view-toggle {
-  border-color: var(--bdr);
-  background: var(--bg);
-}
-body.dark-mode .nc-view-btn {
-  color: var(--muted);
-}
-body.dark-mode .nc-view-btn.active {
-  background: var(--bdr);
-  color: var(--text);
-}
-body.dark-mode .nc-view-btn:hover:not(.active):not(.disabled) { background: var(--bg2); }
-
 /* Dark mode: keep the refined header, toolbar, and card chrome readable */
 body.dark-mode .devices-title-row .page-heading { color: var(--text); }
 body.dark-mode .toolbar-bar {
@@ -1128,13 +915,6 @@ body.dark-mode .toolbar-bar .tb-select {
 }
 body.dark-mode .toolbar-bar .tb-label,
 body.dark-mode .tb-auto-wrap { color: #d1d5db; }
-body.dark-mode .device-extra-bar { color: #9ca3af; }
-body.dark-mode .tb-extra-btn {
-  background: #1f2937;
-  border-color: #4b5563;
-  color: #e5e7eb;
-}
-body.dark-mode .tb-extra-btn:hover { background: #374151; }
 body.dark-mode .grp-block,
 body.dark-mode .grp-row,
 body.dark-mode .grp-cards,
@@ -1216,12 +996,13 @@ body.dark-mode #camera-share-video { border-color: #374151; }
   font-size: 11px;
 }
 
-/* ── Screen view img — fill card, no flicker ─────────── */
+/* ── Live screen/camera image in card — fill card, no flicker ── */
 .nc-live-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  background: #000000;
   border-radius: 4px;
   /* Use CSS transition for smooth frame update */
   transition: opacity 0.08s ease-in-out;
@@ -1245,17 +1026,6 @@ body.dark-mode #camera-share-video { border-color: #374151; }
   height: 100%;
 }
 
-/* ── View toggle: screen button always enabled ───────── */
-.nc-view-btn.disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-/* Override — screen is always clickable */
-.nc-view-btn[data-mode="screen"],
-.nc-view-btn[data-mode="camera"] {
-  opacity: 1 !important;
-  cursor: pointer !important;
-}
 
 /* ═══════════════════════════════════════════════════════
    DEVICE DETAIL VIEW  —  7-tab full page (EITSS/MeshCentral)

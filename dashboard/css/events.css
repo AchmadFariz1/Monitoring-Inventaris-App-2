@@ -1,26 +1,30 @@
-/* ═══════════════════════════════════════════════════════
-   EVENTS.CSS  —  My Events & My Reports (EITSS / MeshCentral)
-   ═══════════════════════════════════════════════════════ */
+/* =======================================================
+   EVENTS.CSS  -  My Events & My Reports (EITSS / MeshCentral)
+   ======================================================= */
 
 /* Block Tabs (Events / Reports) at top */
 .ev-tabbar {
   display: flex;
   gap: 2px;
-  margin-bottom: 0;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--bdr);
 }
 
 .ev-tab {
-  background: #e9ecef;
-  color: #333333;
+  background: var(--bg2);
+  color: var(--text);
   padding: 6px 18px;
   font-size: 13px;
   font-weight: 600;
-  border: none;
+  border: 1px solid var(--bdr);
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
   cursor: pointer;
 }
 
 .ev-tab.active {
   background: #0e2439;
+  border-color: #0e2439;
   color: #ffffff;
 }
 
@@ -28,32 +32,53 @@
   background: #dde2e6;
 }
 
+.ev-tab:focus-visible {
+  outline: 2px solid #2b579a;
+  outline-offset: 2px;
+}
+
 /* Panel visibility */
-.ev-panel { display: none; padding-top: 10px; }
+.ev-panel { display: none; padding-top: 0; }
 .ev-panel.active { display: block; }
+
+/* Header row: title on the left, controls on the right */
+.ev-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--bg2);
+  border: 1px solid var(--bdr);
+  border-radius: 3px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
 
 /* Page title: My Events / My Reports */
 .ev-page-title {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 400;
-  color: #222222;
-  margin: 0 0 10px 0;
+  color: var(--text);
+  margin: 0;
+  line-height: 1.25;
 }
 
-/* Thin gray filter toolbar */
+/* Thin filter toolbar inside the header row */
 .ev-toolbar {
-  background: #f2f2f2;
-  padding: 4px 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  margin-bottom: 8px;
-  border-radius: 2px;
+  margin: 0;
 }
 
 .ev-filters {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -63,7 +88,8 @@
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  color: #444444;
+  color: var(--text);
+  white-space: nowrap;
 }
 
 .ev-dl-btn {
@@ -72,26 +98,44 @@
   justify-content: center;
   width: 26px;
   height: 24px;
-  background: #ffffff;
+  background: var(--bg);
   color: #0066cc;
-  border: 1px solid #cccccc;
+  border: 1px solid var(--bdr);
   border-radius: 2px;
   cursor: pointer;
 }
 .ev-dl-btn:hover { background: #eaf2ff; }
+.ev-dl-btn:focus-visible { outline: 2px solid #2b579a; outline-offset: 2px; }
+
+/* Inline feedback for the events list */
+.ev-feedback {
+  display: none;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ev-feedback.error {
+  color: #b91c1c;
+  background: rgba(239, 68, 68, .10);
+  border-color: rgba(239, 68, 68, .35);
+}
 
 /* Event list */
 .ev-list { font-size: 12px; }
 
 /* Date group heading */
 .ev-date-hd {
-  background: #efefef;
-  color: #444444;
+  background: var(--bg2);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 5px 10px;
   margin-top: 10px;
-  border-bottom: 1px solid #e0e0e0;
+  border-top: 1px solid var(--bdr);
+  border-bottom: 1px solid var(--bdr);
 }
 .ev-date-hd:first-child { margin-top: 0; }
 
@@ -99,59 +143,76 @@
 .ev-row {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid #e6e6e6;
-  min-height: 32px;
-  background: #ffffff;
+  border-bottom: 1px solid var(--bdr);
+  min-height: 34px;
+  background: var(--bg);
 }
 
 /* Left Icon Gutter (42px) */
 .ev-gutter {
   width: 42px;
   flex-shrink: 0;
-  background: #f5f5f5;
-  border-right: 1px solid #e6e6e6;
+  background: var(--bg2);
+  border-right: 1px solid var(--bdr);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #555555;
+  color: var(--muted);
 }
 
 /* Right Log Text */
 .ev-content {
   flex: 1;
-  background: #ffffff;
-  padding: 6px 12px;
+  min-width: 0;
+  background: var(--bg);
+  padding: 7px 12px;
   font-size: 12px;
-  color: #333333;
+  color: var(--text);
   line-height: 1.5;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px 6px;
 }
 
 .ev-row:hover .ev-content {
-  background: #fafafa;
+  background: var(--bg2);
 }
 
-.event-time { color: #333333; }
-.event-actor { color: #333333; }
+.event-time {
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.event-actor { color: var(--text); font-weight: 500; }
+.event-sep { color: var(--muted); }
+.event-group { color: var(--text); font-weight: 600; }
 .event-device-link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+  line-height: inherit;
   color: #0066cc;
   text-decoration: none;
-  font-weight: 500;
+  cursor: pointer;
 }
 .event-device-link:hover { text-decoration: underline; }
-.event-desc { color: #333333; }
+.event-device-link:focus-visible { outline: 2px solid #2b579a; outline-offset: 2px; border-radius: 2px; }
+.event-desc { color: var(--text); overflow-wrap: anywhere; }
 
-/* ── Reports tab ─────────────────────────────────────── */
+/* -- Reports tab --------------------------------------- */
 .rpt-toolbar {
-  width: 100%;
-  background: #e9ecef;
-  padding: 6px 10px;
-  border-radius: 2px;
+  width: auto;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .rpt-gen-btn {
@@ -168,39 +229,140 @@
   cursor: pointer;
 }
 .rpt-gen-btn:hover { background: #1e4278; }
+.rpt-gen-btn:focus-visible { outline: 2px solid #2b579a; outline-offset: 2px; }
 
-.rpt-options-panel {
-  margin-top: 12px;
-  border: 1px solid #d4d4d4;
-  border-radius: 3px;
-  background: #ffffff;
-  padding: 14px 16px;
-  max-width: 420px;
-}
-
-.rpt-opt-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #222222;
-  margin-bottom: 12px;
-}
-
-.rpt-opt-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+.rpt-empty-state {
+  padding: 18px 14px;
+  border: 1px dashed var(--bdr);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: var(--muted);
   font-size: 12px;
-  color: #333333;
+  line-height: 1.5;
 }
+.rpt-empty-state p { margin: 0; }
 
-.rpt-opt-row .tb-select {
-  min-width: 220px;
+/* Generate Report modal (EITSS-style dark blue header) */
+.rpt-modal {
+  max-width: 460px;
+  border-radius: 6px;
+  overflow: hidden;
 }
-
-.rpt-opt-actions {
+.rpt-modal-hd {
+  background: #1a3a6b;
+  padding: 13px 16px;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.rpt-modal-title {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .1px;
+  margin: 0;
+}
+.rpt-modal-bd {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+.rpt-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.rpt-field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.rpt-field .tb-select {
+  width: 240px;
+  max-width: 64%;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.rpt-check-row {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.rpt-check-row input {
+  width: 15px;
+  height: 15px;
+  accent-color: #2b579a;
+  cursor: pointer;
+}
+.rpt-feedback {
+  display: none;
+  padding: 7px 9px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.rpt-feedback.error {
+  color: #b91c1c;
+  background: rgba(239, 68, 68, .10);
+  border-color: rgba(239, 68, 68, .35);
+}
+.rpt-feedback.success {
+  color: #166534;
+  background: rgba(34, 197, 94, .12);
+  border-color: rgba(34, 197, 94, .35);
+}
+.rpt-modal-ft {
+  padding: 12px 20px;
+  border-top: 1px solid var(--bdr);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Dark mode */
+body.dark-mode .ev-tab:not(.active) {
+  background: #1f2937;
+  border-color: #374151;
+  color: #f3f4f6;
+}
+body.dark-mode .ev-tab:hover:not(.active) { background: #374151; }
+body.dark-mode .ev-tab.active { background: #0e2439; border-color: #0e2439; }
+body.dark-mode .ev-head-row { background: #1f2937; border-color: #374151; }
+body.dark-mode .ev-date-hd,
+body.dark-mode .ev-gutter { background: #1f2937; }
+body.dark-mode .event-device-link { color: #7db4ff; }
+body.dark-mode .event-device-link:focus-visible { outline-color: #60a5fa; }
+body.dark-mode .ev-dl-btn { background: #1f2937; border-color: #4b5563; color: #7db4ff; }
+body.dark-mode .ev-dl-btn:hover { background: #374151; }
+body.dark-mode .rpt-gen-btn { background: #2563eb; border-color: #1d4ed8; }
+body.dark-mode .rpt-gen-btn:hover { background: #1d4ed8; }
+body.dark-mode .rpt-modal-hd { background: #0f2942; }
+body.dark-mode .rpt-modal .rds-btn-cancel {
+  background: #374151;
+  color: #f3f4f6;
+  border-color: #4b5563;
+}
+body.dark-mode .rpt-feedback.error { color: #fca5a5; background: rgba(239, 68, 68, .16); border-color: rgba(239, 68, 68, .4); }
+body.dark-mode .rpt-feedback.success { color: #86efac; background: rgba(34, 197, 94, .16); border-color: rgba(34, 197, 94, .4); }
+body.dark-mode .ev-feedback.error { color: #fca5a5; background: rgba(239, 68, 68, .16); border-color: rgba(239, 68, 68, .4); }
+
+@media (max-width: 640px) {
+  .ev-head-row { align-items: flex-start; }
+  .ev-toolbar { width: 100%; justify-content: flex-start; }
+  .ev-filters { width: 100%; justify-content: flex-start; }
+  .rpt-field { flex-direction: column; align-items: stretch; gap: 4px; }
+  .rpt-field .tb-select { width: 100%; max-width: 100%; }
+  .rpt-modal-bd { padding: 14px 16px; }
+  .rpt-modal-ft { padding: 10px 16px; }
 }

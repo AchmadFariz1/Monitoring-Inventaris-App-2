@@ -19,6 +19,11 @@
   var logEvents = [];
   var devicesLoadController = null;
   var devicesInitialized = false;
+  var connectionStates = {};
+  var connectAllTimer = null;
+  var connectAllRunId = 0;
+  var CONNECT_ALL_DELAY_MS = 650;
+  var meshCentralStatus = null;
 
   /* â”€â”€ live media (screen / camera) state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   var mediaFrames = {};     // { [deviceId]: { dataUrl, type, updatedAt, source } }
@@ -77,6 +82,9 @@
 
   function pollScreenFrame(deviceId) {
     if (!deviceId) return;
+    var node = currentNode(deviceId);
+    if (node && node.source === 'demo') return;
+    if (window.EitssApp && window.EitssApp.isDemoMode && window.EitssApp.isDemoMode()) return;
     fetch('/api/devices/' + encodeURIComponent(deviceId) + '/media')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
@@ -123,10 +131,41 @@
 
   /* â”€â”€ summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function updateSummary() {
-    var on = allNodes.filter(function (n) { return n.status === 'online'; }).length;
+    var on = allNodes.filter(function (n) { return connectionStateFor(n) === 'connected'; }).length;
     if (q('sum-total')) q('sum-total').textContent = allNodes.length;
     if (q('sum-online')) q('sum-online').textContent = on;
     if (q('sum-offline')) q('sum-offline').textContent = allNodes.length - on;
+  }
+
+  function connectionStateFor(node) {
+    if (!node) return 'disconnected';
+    var key = String(node.id);
+    if (Object.prototype.hasOwnProperty.call(connectionStates, key)) return connectionStates[key];
+    if (discAll) return 'disconnected';
+    return node.status === 'online' ? 'connected' : 'disconnected';
+  }
+
+  function connectionStateLabel(state) {
+    if (state === 'connecting') return 'Connecting...';
+    if (state === 'connected') return 'Connected';
+    return 'Disconnected';
+  }
+
+  function isMeshCentralOnline() {
+    if (meshCentralStatus && typeof meshCentralStatus.mesh_connected === 'boolean') {
+      return meshCentralStatus.mesh_connected;
+    }
+    return allNodes.some(function (node) {
+      return node && node.source === 'meshcentral' && node.mesh_status === 'online';
+    });
+  }
+
+  function setMeshCentralButtonState(connected) {
+    var btn = q('btn-mesh-sync');
+    if (btn) {
+      btn.disabled = !connected;
+      btn.title = connected ? 'MeshCentral terhubung' : 'MeshCentral offline - menggunakan simulasi';
+    }
   }
 
   /* â”€â”€ filter + sort â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -159,7 +198,7 @@
     if (!node) return false;
     if (String(node.group_name || '').trim().toUpperCase() !== 'LAB-404') return false;
     var hostname = String(node.hostname || '').trim().toLowerCase();
-    return /^404-(0[1-9]|1[0-9]|20)$/.test(hostname) || hostname === 'lab-04-ms-7d45';
+    return /^404-(0[1-9]|1[0-9]|20)$/.test(hostname) || hostname === 'lab-04-ms-7d45' || hostname === 'laptop-b79d8jea';
   }
 
   function simPctText(value) {
@@ -203,7 +242,8 @@
         '</svg>';
     }
 
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Desktop simulasi Windows 11 ' + hostname + '">' +
+    var platformLabel = /android/i.test(osLower) ? 'ANDROID' : 'WINDOWS 11';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Desktop simulasi ' + platformLabel + ' ' + hostname + '">' +
       '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b4ea2"/><stop offset="0.55" stop-color="#1b8bd4"/><stop offset="1" stop-color="#6fd0ef"/></linearGradient></defs>' +
       '<rect width="320" height="180" fill="url(#' + gid + ')"/>' +
       '<path d="M0 124 C52 102 84 142 138 120 C198 96 238 132 320 106 L320 180 L0 180 Z" fill="#083b78" opacity="0.38"/>' +
@@ -216,7 +256,7 @@
       '<rect x="54" y="34" width="212" height="110" rx="9" fill="#0a1c36" opacity="0.86" stroke="#9fdcff" stroke-width="1.2"/>' +
       '<rect x="54" y="34" width="212" height="14" rx="9" fill="#071a33" opacity="0.9"/>' +
       '<circle cx="64" cy="41" r="2.2" fill="#ff5f57"/><circle cx="72" cy="41" r="2.2" fill="#febc2e"/><circle cx="80" cy="41" r="2.2" fill="#28c840"/>' +
-      '<text x="160" y="43" text-anchor="middle" fill="#9fdcff" font-size="6.5" font-weight="600" font-family="Segoe UI,Arial,sans-serif">SIMULASI DESKTOP — WINDOWS 11</text>' +
+      '<text x="160" y="43" text-anchor="middle" fill="#9fdcff" font-size="6.5" font-weight="600" font-family="Segoe UI,Arial,sans-serif">SIMULASI DESKTOP - ' + platformLabel + '</text>' +
       '<text x="160" y="68" text-anchor="middle" fill="#ffffff" font-size="19" font-weight="700" font-family="Segoe UI,Arial,sans-serif">' + hostname + '</text>' +
       '<text x="160" y="85" text-anchor="middle" fill="#bfe8ff" font-size="10" font-family="Consolas,monospace">IP: ' + ip + '</text>' +
       '<text x="160" y="102" text-anchor="middle" fill="#e6f6ff" font-size="9" font-weight="700" font-family="Consolas,monospace">' + metrics + '</text>' +
@@ -235,19 +275,25 @@
 
   function syncNodeCard(card, node) {
     if (!card || !node) return;
-    var online = !discAll && node.status === 'online';
+    var state = connectionStateFor(node);
+    var online = state === 'connected';
+    var connecting = state === 'connecting';
+    var stateLabel = connectionStateLabel(state);
     var mode = deviceViewMode[node.id] || 'telemetry';
     var frame = mediaFrames[node.id] || null;
     var hasFrame = !!(frame && isSafeFrameUrl(frame.dataUrl));
     var isSimNode = isSimulatedLabNode(node);
+    var meshOnline = isMeshCentralOnline();
     var hasUsableFrame = hasFrame && (!isSimNode || isFreshFrame(frame));
     var showingMedia = online && mode !== 'telemetry' && hasUsableFrame;
-    var showingSimPreview = online && mode !== 'telemetry' && !hasUsableFrame && isSimNode;
-    var waitingForMedia = online && mode !== 'telemetry' && !hasUsableFrame && !isSimNode;
+    var showingSimPreview = online && mode !== 'telemetry' && !hasUsableFrame &&
+      (isSimNode || node.source === 'demo' || (!meshOnline && mode === 'screen'));
+    var waitingForMedia = online && mode !== 'telemetry' && !hasUsableFrame && !showingSimPreview;
 
     card.dataset.nodeId = String(node.id);
-    card.classList.toggle('disconnected', !online);
-    card.setAttribute('aria-label', 'Perangkat ' + (node.hostname || node.id) + ': ' + (online ? 'ONLINE' : 'Disconnected'));
+    card.classList.toggle('disconnected', state === 'disconnected');
+    card.classList.toggle('connecting', connecting);
+    card.setAttribute('aria-label', 'Perangkat ' + (node.hostname || node.id) + ': ' + stateLabel);
 
     var host = card.querySelector('.nc-host');
     if (host) {
@@ -256,66 +302,8 @@
     }
     var icon = card.querySelector('.nc-os-icon');
     if (icon) icon.innerHTML = osIconSvg(node.os_platform, node.os_name);
-    var badge = card.querySelector('.nc-mc-badge');
-    if (badge) badge.hidden = node.source !== 'meshcentral';
-
-    var dot = card.querySelector('.nc-dot');
-    if (dot) {
-      dot.className = 'nc-dot ' + (online ? 'online' : 'offline');
-      dot.title = online ? 'ONLINE' : 'Disconnected';
-      dot.setAttribute('aria-label', online ? 'ONLINE' : 'Disconnected');
-    }
-    var viewToggle = card.querySelector('.nc-view-toggle');
-    if (viewToggle) {
-      viewToggle.hidden = !online;
-      viewToggle.setAttribute('aria-label', 'Tampilan perangkat ' + (node.hostname || node.id));
-      viewToggle.querySelectorAll('.nc-view-btn').forEach(function (button) {
-        var selected = button.dataset.mode === mode;
-        button.classList.toggle('active', selected);
-        button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      });
-    }
-
-    var status = card.querySelector('.nc-live-status');
-    if (status) status.textContent = online ? '● ONLINE' : '';
-    var ip = card.querySelector('.nc-ip');
-    if (ip) ip.textContent = node.ip_address || '-';
-    var os = card.querySelector('.nc-os-value');
-    if (os) os.textContent = node.os_name || node.os_platform || '-';
-    var cpuModel = card.querySelector('.nc-cpu-model');
-    if (cpuModel) {
-      cpuModel.textContent = node.cpu_model
-        ? String(node.cpu_model)
-          .replace(/^\d+(?:st|nd|rd|th)\s+Gen\s+/i, '')
-          .replace(/Intel\(R\)\s+/g, 'Intel ')
-          .replace(/Core\(TM\)\s+/g, 'Core ')
-        : '-';
-    }
-
-    var liveTop = card.querySelector('.nc-live-top');
-    var liveInfo = card.querySelector('.nc-live-info');
-    var liveMetrics = card.querySelector('.nc-live-metrics');
-    var telemetryVisible = online && mode === 'telemetry';
-    if (liveTop) liveTop.hidden = !telemetryVisible;
-    if (liveInfo) liveInfo.hidden = !telemetryVisible;
-    if (liveMetrics) liveMetrics.hidden = !telemetryVisible;
-
-    var cpu = card.querySelector('.nc-metric-cpu');
-    var ram = card.querySelector('.nc-metric-ram');
-    var disk = card.querySelector('.nc-metric-disk');
-    if (cpu) cpu.textContent = 'CPU ' + pct(node.cpu_percent);
-    if (ram) ram.textContent = 'RAM ' + pct(node.ram_percent);
-    if (disk) disk.textContent = 'DSK ' + pct(node.disk_percent);
-
-    var disconnected = card.querySelector('.nc-disconnected-txt:not(.nc-screen-wait)');
-    if (disconnected) disconnected.hidden = online;
-    var waiting = card.querySelector('.nc-screen-wait');
-    if (waiting) {
-      waiting.hidden = !waitingForMedia;
-      waiting.textContent = waitingForMedia
-        ? (mode === 'camera' ? 'Menunggu stream kamera...' : 'Menunggu stream layar...')
-        : '';
-    }
+    var disconnected = card.querySelector('.nc-disconnected-txt');
+    if (disconnected) disconnected.hidden = online || connecting;
     var simPreview = card.querySelector('.nc-sim-placeholder');
     if (simPreview) {
       simPreview.hidden = !showingSimPreview;
@@ -349,12 +337,11 @@
     if (listConn) listConn.textContent = node.agent_type || (online ? 'Agent' : '-');
     var listStatus = card.querySelector('.nc-list-status');
     if (listStatus) {
-      listStatus.textContent = online ? 'Powered' : 'Offline';
-      listStatus.classList.toggle('online', online);
-      listStatus.classList.toggle('offline', !online);
+      listStatus.textContent = stateLabel;
+      listStatus.classList.toggle('online', state === 'connected');
+      listStatus.classList.toggle('connecting', connecting);
+      listStatus.classList.toggle('offline', state === 'disconnected');
     }
-    var logButton = card.querySelector('.nc-log-btn');
-    if (logButton) logButton.setAttribute('aria-label', 'Buka riwayat log ' + (node.hostname || 'perangkat'));
   }
 
   function syncNodeCardById(node) {
@@ -376,71 +363,22 @@
           '<span class="nc-os-icon" aria-hidden="true"></span>' +
           '<span class="nc-host"></span>' +
         '</div>' +
-        '<span class="nc-state-wrap">' +
-          '<span class="nc-mc-badge" title="MeshCentral Agent" hidden>MC</span>' +
-          '<span class="nc-dot" aria-hidden="true"></span>' +
-          '<div class="nc-view-toggle" role="group">' +
-            '<button type="button" class="nc-view-btn" data-mode="telemetry" title="Telemetri" aria-label="Tampilkan telemetri">T</button>' +
-            '<button type="button" class="nc-view-btn" data-mode="screen" title="Tampilan Layar" aria-label="Tampilkan layar">' +
-              '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>' +
-            '</button>' +
-            '<button type="button" class="nc-view-btn" data-mode="camera" title="Bagikan Kamera" aria-label="Tampilkan kamera">' +
-              '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="7 9 10 12 7 15"/></svg>' +
-            '</button>' +
-          '</div>' +
-        '</span>' +
       '</div>' +
       '<div class="nc-screen">' +
-        '<div class="nc-live-top"><span class="nc-live-status"></span><span class="nc-ip"></span></div>' +
-        '<div class="nc-live-info"><div>OS : <span class="nc-os-value"></span></div><div>CPU: <span class="nc-cpu-model"></span></div></div>' +
-        '<div class="nc-live-metrics">' +
-          '<div class="nc-live-chip nc-metric-cpu"></div>' +
-          '<div class="nc-live-chip nc-metric-ram"></div>' +
-          '<div class="nc-live-chip nc-metric-disk"></div>' +
-        '</div>' +
         '<img class="nc-live-img" hidden>' +
         '<div class="nc-sim-placeholder" hidden></div>' +
-        '<div class="nc-disconnected-txt nc-screen-wait" hidden></div>' +
         '<div class="nc-disconnected-txt" hidden>Disconnected</div>' +
       '</div>' +
       '<div class="nc-list-user"></div>' +
       '<div class="nc-list-ip"></div>' +
       '<div class="nc-list-os"></div>' +
       '<div class="nc-list-conn"></div>' +
-      '<div class="nc-list-status"></div>' +
-      '<div class="nc-actions">' +
-        '<button type="button" class="nc-group-action-btn" title="Group Action">Group Action</button>' +
-        '<button type="button" class="nc-log-btn" title="Riwayat log">Log</button>' +
-      '</div>';
+      '<div class="nc-list-status"></div>';
 
     card.addEventListener('click', function () {
       var latest = currentNode(node.id, node);
       if (window.EitssDeviceDetail) window.EitssDeviceDetail.open(latest.id);
       else openNodeModal(latest.id);
-    });
-    card.querySelector('.nc-log-btn').addEventListener('click', function (event) {
-      event.stopPropagation();
-      openDeviceLog(currentNode(node.id, node));
-    });
-    var gaBtn = card.querySelector('.nc-group-action-btn');
-    if (gaBtn) gaBtn.addEventListener('click', function (event) {
-      event.stopPropagation();
-      openGroupDetail((currentNode(node.id, node).group_name || 'Ungrouped'));
-    });
-    card.querySelectorAll('.nc-view-btn').forEach(function (button) {
-      button.addEventListener('click', function (event) {
-        event.stopPropagation();
-        var latest = currentNode(node.id, node);
-        var mode = button.dataset.mode;
-        deviceViewMode[latest.id] = mode;
-        syncNodeCard(card, latest);
-        if (mode === 'screen' && !mediaFrames[latest.id]) {
-          pollScreenFrame(latest.id);
-        } else if (mode === 'camera' &&
-                   (!mediaFrames[latest.id] || mediaFrames[latest.id].type !== 'camera')) {
-          openCameraShareModal(latest.id, latest.hostname);
-        }
-      });
     });
     syncNodeCard(card, node);
     return card;
@@ -615,8 +553,9 @@
         row.className = 'gd-zebra-row clickable';
         row.tabIndex = 0;
         row.setAttribute('role', 'button');
-        var isOnline = !discAll && node.status === 'online';
-        row.setAttribute('aria-label', 'Detail perangkat ' + (node.hostname || node.id));
+        var state = connectionStateFor(node);
+        var isOnline = state === 'connected';
+        row.setAttribute('aria-label', 'Detail perangkat ' + (node.hostname || node.id) + ': ' + connectionStateLabel(state));
         var name = document.createElement('span');
         name.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
         var icon = document.createElement('span');
@@ -629,8 +568,8 @@
         var os = document.createElement('span');
         os.textContent = node.os_name || node.os_platform || '-';
         var status = document.createElement('span');
-        status.className = 'gd-status-right ' + (isOnline ? 'online' : 'offline');
-        status.textContent = isOnline ? 'Powered' : 'Offline';
+        status.className = 'gd-status-right ' + (isOnline ? 'online' : (state === 'connecting' ? 'connecting' : 'offline'));
+        status.textContent = connectionStateLabel(state);
         row.appendChild(name);
         row.appendChild(os);
         row.appendChild(status);
@@ -646,7 +585,7 @@
     }
 
     // Summary -> 4 Donut Charts & Stats
-    var poweredCount = gNodes.filter(function (n) { return !discAll && n.status === 'online'; }).length;
+    var poweredCount = gNodes.filter(function (n) { return connectionStateFor(n) === 'connected'; }).length;
     var offlineCount = gNodes.length - poweredCount;
 
     var agentBuckets = {};
@@ -1095,6 +1034,7 @@
   }
 
   function loadDevices() {
+    if (applyDemoNodesIfActive()) return;
     try {
       if (devicesLoadController) devicesLoadController.abort();
       devicesLoadController = window.AbortController ? new AbortController() : null;
@@ -1147,14 +1087,102 @@
       var d = await r.json();
       if (d && d.ok) {
         var ip = d.primaryIp || '127.0.0.1';
-        if (ipEl) ipEl.textContent = ip + ':' + d.port;
-        if (cmdEl) cmdEl.textContent = d.agentCommand || ('node agent/agent.js --server=http://' + ip + ':3000');
+    if (ipEl) ipEl.textContent = ip + ':' + d.port;
+    if (cmdEl) cmdEl.textContent = d.agentCommand || ('node agent/agent.js --server=http://' + ip + ':' + (d.port || 3000));
       } else {
         if (fb) fb.textContent = 'Gagal memuat info server.';
       }
     } catch (e) {
       if (fb) fb.textContent = 'Gagal terhubung ke /api/server-info.';
     }
+  }
+
+  function openConnectAllModal() {
+    var modal = q('modal-connect-all');
+    if (!modal) return;
+    var message = q('connect-all-message');
+    if (message) {
+      message.textContent = 'Are you sure you want to connect to ' + allNodes.length + ' devices?';
+    }
+    modal.style.display = 'flex';
+    var ok = q('btn-connect-all-ok');
+    if (ok) {
+      try { ok.focus(); } catch (e) {}
+    }
+  }
+
+  function closeConnectAllModal() {
+    var modal = q('modal-connect-all');
+    if (!modal || modal.style.display === 'none') return;
+    modal.style.display = 'none';
+    var trigger = q('btn-connect-all');
+    if (trigger) {
+      try { trigger.focus(); } catch (e) {}
+    }
+  }
+
+  function connectAllDevices() {
+    closeConnectAllModal();
+    if (connectAllTimer) {
+      clearTimeout(connectAllTimer);
+      connectAllTimer = null;
+    }
+    connectAllRunId += 1;
+    var runId = connectAllRunId;
+    var nodes = allNodes.slice();
+    discAll = false;
+    autoOn = true;
+    if (q('cb-auto')) q('cb-auto').checked = true;
+    if (!nodes.length) {
+      updateSummary();
+      return;
+    }
+    nodes.forEach(function (node) {
+      connectionStates[String(node.id)] = 'connecting';
+      deviceViewMode[node.id] = 'screen';
+      syncNodeCardById(node);
+    });
+    updateSummary();
+    if (activeGroupName) renderGroupDetail(activeGroupName);
+    connectAllTimer = setTimeout(function () {
+      connectAllTimer = null;
+      if (runId !== connectAllRunId) return;
+      nodes.forEach(function (node) {
+        var latest = currentNode(node.id, node);
+        if (!latest) return;
+        connectionStates[String(latest.id)] = 'connected';
+        syncNodeCardById(latest);
+        pollScreenFrame(latest.id);
+      });
+      updateSummary();
+      if (activeGroupName) renderGroupDetail(activeGroupName);
+    }, CONNECT_ALL_DELAY_MS);
+  }
+
+  function disconnectAllDevices() {
+    connectAllRunId += 1;
+    if (connectAllTimer) {
+      clearTimeout(connectAllTimer);
+      connectAllTimer = null;
+    }
+    discAll = true;
+    allNodes.forEach(function (node) {
+      connectionStates[String(node.id)] = 'disconnected';
+    });
+    deviceViewMode = {};
+    mediaFrames = {};
+    Object.keys(cameraStreams).forEach(function (id) {
+      var stream = cameraStreams[id];
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    });
+    cameraStreams = {};
+    Object.keys(cameraIntervals).forEach(function (id) {
+      clearInterval(cameraIntervals[id]);
+    });
+    cameraIntervals = {};
+    allNodes.forEach(syncNodeCardById);
+    updateSummary();
+    if (activeGroupName) renderGroupDetail(activeGroupName);
   }
 
   /* ── toolbar & group detail wiring ───────────────────── */
@@ -1195,49 +1223,18 @@
       });
     });
 
-    q('btn-connect-all') && q('btn-connect-all').addEventListener('click', function () {
-      discAll = false;
-      autoOn = true;
-      if (q('cb-auto')) q('cb-auto').checked = true;
-      allNodes.forEach(function (n) {
-        if (n.status === 'online') {
-          deviceViewMode[n.id] = 'screen';
-          syncNodeCardById(n);
-          if (!mediaFrames[n.id]) {
-            pollScreenFrame(n.id);
-          }
-        }
-      });
-      loadDevices();
+    q('btn-connect-all') && q('btn-connect-all').addEventListener('click', openConnectAllModal);
+    q('btn-disconnect-all') && q('btn-disconnect-all').addEventListener('click', disconnectAllDevices);
+    q('btn-connect-all-ok') && q('btn-connect-all-ok').addEventListener('click', connectAllDevices);
+    q('btn-connect-all-cancel') && q('btn-connect-all-cancel').addEventListener('click', closeConnectAllModal);
+    q('btn-close-connect-all') && q('btn-close-connect-all').addEventListener('click', closeConnectAllModal);
+    q('modal-connect-all') && q('modal-connect-all').addEventListener('click', function (e) {
+      if (e.target === e.currentTarget) closeConnectAllModal();
     });
-    q('btn-disconnect-all') && q('btn-disconnect-all').addEventListener('click', function () {
-      discAll = true;
-      deviceViewMode = {};
-      Object.keys(cameraStreams).forEach(function (id) {
-        var stream = cameraStreams[id];
-        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-      });
-      cameraStreams = {};
-      Object.keys(cameraIntervals).forEach(function (id) {
-        clearInterval(cameraIntervals[id]);
-      });
-      cameraIntervals = {};
-      allNodes.forEach(syncNodeCardById);
-      updateSummary();
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeConnectAllModal();
     });
 
-    q('btn-connect-agent') && q('btn-connect-agent').addEventListener('click', openConnectAgentModal);
-    q('btn-close-connect-agent') && q('btn-close-connect-agent').addEventListener('click', function () {
-      var m = q('modal-connect-agent'); if (m) m.style.display = 'none';
-    });
-    q('btn-close-connect-agent2') && q('btn-close-connect-agent2').addEventListener('click', function () {
-      var m = q('modal-connect-agent'); if (m) m.style.display = 'none';
-    });
-    q('modal-connect-agent') && q('modal-connect-agent').addEventListener('click', function (e) {
-      if (e.target === e.currentTarget) {
-        var m = q('modal-connect-agent'); if (m) m.style.display = 'none';
-      }
-    });
     q('cb-auto') && q('cb-auto').addEventListener('change', function (e) { autoOn = e.target.checked; });
 
     q('btn-scroll-top') && q('btn-scroll-top').addEventListener('click', function () {
@@ -1306,29 +1303,6 @@
     });
     q('btn-gd-invite') && q('btn-gd-invite').addEventListener('click', function () {
       if (activeGroupName) openAgentModal(activeGroupName);
-    });
-
-    // MeshCentral Sync button
-    q('btn-mesh-sync') && q('btn-mesh-sync').addEventListener('click', async function () {
-      var btn = q('btn-mesh-sync');
-      var orig = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Syncing...';
-      try {
-        var r = await fetch('/api/devices/mesh-sync');
-        var d = await r.json();
-        if (r.ok && d.success) {
-          btn.textContent = 'Synced (' + d.summary.total + ')';
-          loadDevices();
-        } else {
-          btn.textContent = 'Sync Failed';
-          console.warn('[MeshSync]', d.message || 'Failed');
-        }
-      } catch (e) {
-        btn.textContent = 'Sync Error';
-      } finally {
-        setTimeout(function () { btn.textContent = orig; btn.disabled = false; }, 2200);
-      }
     });
 
     // MeshCentral Remote Action buttons in Node Detail Modal
@@ -1419,38 +1393,21 @@
       onMediaFrameReceived(d.deviceId);
       if (window.EitssDeviceDetail) window.EitssDeviceDetail.onSseMediaFrame(d.deviceId, d.dataUrl, d);
     },
-    /* ---- MeshCentral Status Handler ---- */
     meshCentralStatus: null,
     onMeshCentralStatus: function (data) {
-      if (!data || !data.nodes) return;
-      const statusText = data.mesh_connected
-        ? 'Connected'
-        : 'Offline (Fallback Simulasi)';
-      const statusClass = data.mesh_connected ? 'online' : 'offline';
-      const html = `<span class="status-${statusClass}">${statusText}</span>`;
-      const el = q('meshcentral-status-text');
-      if (el) el.innerHTML = html;
+      if (!data) return;
+      if (!data.nodes) data.nodes = [];
+      meshCentralStatus = data;
       this.meshCentralStatus = data;
       updateMeshCentralButtonState(data.mesh_connected);
+      allNodes.forEach(syncNodeCardById);
     },
     getMeshCentralStatus: function () {
-      return this.meshCentralStatus;
+      return meshCentralStatus;
     },
-    /**
-     * Update tombol sync dan indikator status MeshCentral.
-     */
     updateMeshCentralButtonState: function (connected) {
-      const btn = q('btn-mesh-sync');
-      if (btn) {
-        btn.disabled = !connected;
-        btn.title = connected ? 'MeshCentral terhubung' : 'MeshCenter offline - menggunakan simulasi';
-      }
-      const statusEl = q('meshcentral-status-text');
-      if (statusEl) {
-        statusEl.textContent = connected ? 'Connected' : 'Offline (Fallback Simulasi)';
-      }
+      setMeshCentralButtonState(connected);
     },
-    /* ---------- End MeshCentral Status Handler ---------- */
     getMediaFrame: function (deviceId) {
       return mediaFrames[deviceId] || null;
     },

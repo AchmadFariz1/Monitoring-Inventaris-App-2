@@ -8,6 +8,8 @@
   var currentNode       = null;
   var currentTab        = 'general';
   var screenPollTimer   = null;
+  var desktopSessionUrl = null;
+  var desktopWaitingMessage = 'Klik Connect untuk menunggu frame desktop dari agent asli.';
   var eitssLogTimer     = null;
   var currentScreenMeta = null;
   var remoteLastPoint   = null;
@@ -56,8 +58,8 @@
     if (dv) dv.style.display = 'none';
     if (mv) mv.style.display = 'block';
     resetScreenView();
-    closeRdpCredentialsModal();
-    closeRdpAlternatePortModal();
+    if (typeof closeRdpCredentialsModal === 'function') closeRdpCredentialsModal();
+    if (typeof closeRdpAlternatePortModal === 'function') closeRdpAlternatePortModal();
     closeDesktopMenus();
     stopEitssLog();
     if (window.EitssCharts) window.EitssCharts.destroyChart('detail');
@@ -96,6 +98,23 @@
       var el = q('dd-title-' + t);
       if (el) el.textContent = t.charAt(0).toUpperCase() + t.slice(1) + suffix;
     });
+    if (window.EitssApp && window.EitssApp.isDemoMode && window.EitssApp.isDemoMode()) {
+      var demoNodes = window.EitssApp.getDemoNodes ? window.EitssApp.getDemoNodes() : [];
+      var demoNode = demoNodes.find(function (node) { return String(node.id) === String(nodeId); });
+      if (demoNode) {
+        currentNode = demoNode;
+        currentNode._telemetry = [];
+        var nodeSuffix = ' - ' + (demoNode.hostname || '') + ' - ' + (demoNode.group_name || 'Unknown');
+        ['general','desktop','terminal','files','events','details','plugins'].forEach(function (t) {
+          var el = q('dd-title-' + t);
+          if (el) el.textContent = t.charAt(0).toUpperCase() + t.slice(1) + nodeSuffix;
+        });
+        if (q('dd-eitss-section-title')) q('dd-eitss-section-title').textContent = 'EITSS Only - ' + (demoNode.group_name || 'Group');
+        populateGeneral(demoNode);
+        if (currentTab === 'desktop') startScreenPoll();
+        return;
+      }
+    }
     fetch('/api/devices/' + nodeId)
       .then(function (r) {
         if (r.status === 401) { window.EitssApp && window.EitssApp.showLoginModal(); return null; }
@@ -430,58 +449,6 @@
     return /^404-(0[1-9]|1[0-9]|20)$/.test(hostname) || hostname === 'lab-04-ms-7d45';
   }
   
-  function getMeshCentralDesktopUrl(node) {
-    if (!node || !node.mesh_node_id) return null;
-    const webUrl = getWebUrlFromSettings(); // helper function yang akan kita tambahkan
-    if (!webUrl) return null;
-    const url = new URL(webUrl);
-    url.searchParams.set('gotonode', node.mesh_node_id);
-    url.searchParams.set('viewmode', '10'); // mode desktop
-    return url.toString();
-  }
-  
-  function isMeshCentralConnected() {
-    // Cek dari status yang terakhir diterima dari SSE
-    const status = window.EitssDevices 
-      ? window.EitssDevices.getMeshCentralStatus() 
-      : null;
-    return status && status.mesh_connected === true;
-  }
-  
-  function showMeshCentralStream(meshUrl) {
-    var img = q('dd-screen-img');
-    var overlay = q('dd-screen-overlay');
-    var canvas = q('dd-sim-canvas');
-    if (!img || !meshUrl) return;
-    
-    // Tampilkan URL MeshCentral sebagai placeholder sementara
-    // atau bisa langsung set src ke URL tersebut untuk embed
-    var normalized = {
-      type: 'screen',
-      updatedAt: Date.now(),
-      source: 'meshcentral',
-      width: 1024,
-      height: 576,
-      remoteControlEnabled: false
-    };
-    currentScreenMeta = {
-      deviceId: currentNode ? String(currentNode.id) : null,
-      dataUrl: meshUrl,
-      type: normalized.type,
-      updatedAt: normalized.updatedAt,
-      source: normalized.source,
-      width: normalized.width,
-      height: normalized.height,
-      remoteControlEnabled: normalized.remoteControlEnabled,
-    };
-    img.src = meshUrl;
-    img.style.display = 'block';
-    if (canvas) canvas.style.display = 'none';
-    if (overlay) overlay.style.display = 'none';
-    setScreenStatus('Connected (MeshCentral)');
-    updateRemoteControlState();
-  }
-  
   function getWebUrlFromSettings() {
     // Baca dari meta tag yang telah ditambahkan di HTML
     const meta = document.querySelector('meta[name="meshcentral-url"]');
@@ -775,6 +742,8 @@
   function resetScreenView() {
     stopScreenPoll();
     currentScreenMeta = null;
+    desktopSessionUrl = null;
+    desktopWaitingMessage = 'Klik Connect untuk menunggu frame desktop dari agent asli.';
     remoteLastPoint = null;
     var canvas = q('dd-sim-canvas');
     if (canvas) canvas.style.display = 'none';
@@ -798,6 +767,114 @@
     return 'Ask Consent + Bar';
   }
 
+  function isDemoModeDetail() {
+    return !!(window.EitssApp && window.EitssApp.isDemoMode && window.EitssApp.isDemoMode());
+  }
+
+  function drawDemoDesktop(node) {
+    var canvas = q('dd-sim-canvas');
+    if (!canvas || !node) return false;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    var width = 960;
+    var height = 540;
+    canvas.width = width;
+    canvas.height = height;
+
+    var platform = String(node.os_platform || '').toLowerCase();
+    var isLinux = platform === 'linux' || /linux|ubuntu/i.test(String(node.os_name || ''));
+    if (isLinux) {
+      var linuxGradient = ctx.createLinearGradient(0, 0, width, height);
+      linuxGradient.addColorStop(0, '#2c001e');
+      linuxGradient.addColorStop(0.55, '#5e2750');
+      linuxGradient.addColorStop(1, '#1a0814');
+      ctx.fillStyle = linuxGradient;
+    } else {
+      var desktopGradient = ctx.createLinearGradient(0, 0, width, height);
+      desktopGradient.addColorStop(0, '#0b4ea2');
+      desktopGradient.addColorStop(0.55, '#1b8bd4');
+      desktopGradient.addColorStop(1, '#6fd0ef');
+      ctx.fillStyle = desktopGradient;
+    }
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = isLinux ? '#140912' : '#071a33';
+    ctx.fillRect(0, 0, width, isLinux ? 34 : 38);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '14px Segoe UI, Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(node.hostname || 'SIMULASI', 18, 24);
+    ctx.beginPath();
+    ctx.arc(width - 78, 19, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff5f57';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(width - 54, 19, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#febc2e';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(width - 30, 19, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#28c840';
+    ctx.fill();
+
+    var panelX = 150;
+    var panelY = 118;
+    var panelW = 660;
+    var panelH = 310;
+    ctx.fillStyle = isLinux ? 'rgba(48,10,36,.94)' : 'rgba(10,28,54,.90)';
+    ctx.strokeStyle = isLinux ? '#e95420' : '#9fdcff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isLinux ? '#23101d' : '#071a33';
+    ctx.fillRect(panelX, panelY, panelW, 34);
+    ctx.beginPath();
+    ctx.arc(panelX + 22, panelY + 17, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff5f57';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(panelX + 42, panelY + 17, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#febc2e';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(panelX + 62, panelY + 17, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#28c840';
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 32px Segoe UI, Arial';
+    ctx.fillText(node.hostname || 'SIMULASI', width / 2, 215);
+    ctx.fillStyle = isLinux ? '#f4c7b8' : '#bfe8ff';
+    ctx.font = '20px Consolas, monospace';
+    ctx.fillText('IP: ' + (node.ip_address || '-'), width / 2, 258);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 18px Consolas, monospace';
+    ctx.fillText('CPU ' + (node.cpu_percent == null ? '-' : node.cpu_percent + '%') +
+      '  RAM ' + (node.ram_percent == null ? '-' : node.ram_percent + '%') +
+      '  DSK ' + (node.disk_percent == null ? '-' : node.disk_percent + '%'), width / 2, 298);
+
+    ctx.fillStyle = isLinux ? '#e95420' : '#0f6cbd';
+    ctx.beginPath();
+    ctx.roundRect(width / 2 - 68, 332, 136, 36, 18);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 16px Segoe UI, Arial';
+    ctx.fillText('SIMULASI', width / 2, 357);
+
+    var img = q('dd-screen-img');
+    var overlay = q('dd-screen-overlay');
+    if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
+    canvas.style.display = 'block';
+    if (overlay) overlay.style.display = 'none';
+    setScreenStatus('Connected');
+    setScreenConnectButton(true);
+    return true;
+  }
+
   function connectMeshAgentDesktop(mode) {
     if (!currentNode) return;
     desktopConnectMode = mode || desktopConnectMode || 'ask_consent_bar';
@@ -805,30 +882,23 @@
     var hint = q('dd-screen-hint');
     var overlay = q('dd-screen-overlay');
     var canvas = q('dd-sim-canvas');
-    if (isSimulatedLabNode(currentNode)) {
-      if (canvas) canvas.style.display = 'none';
-      if (overlay) overlay.style.display = 'flex';
-      if (hint) hint.textContent = 'Mode simulasi: ' + desktopModeLabel(desktopConnectMode) + '. Menunggu izin pengguna...';
-      setScreenStatus('Connecting...');
-      setScreenConnectButton(false);
-      setTimeout(function () {
-        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
-        setScreenStatus('Connected');
-        setScreenConnectButton(true);
-        if (!screenPollTimer) {
-          screenPollTimer = setInterval(fetchAndShowScreen, 4000);
-          fetchAndShowScreen();
-        } else {
-          refreshSimNodeAndDraw(currentNode);
-        }
-        updateRemoteControlState();
-      }, 500);
-      return;
-    }
+    desktopSessionUrl = null;
+    desktopWaitingMessage = 'Menunggu frame desktop asli dari MeshCentral atau agent perangkat.';
     if (canvas) canvas.style.display = 'none';
     if (overlay) overlay.style.display = 'flex';
-    if (hint) hint.textContent = 'Menghubungkan ke MeshAgent remote desktop (' + desktopModeLabel(desktopConnectMode) + ')...';
+    if (hint) hint.textContent = desktopWaitingMessage;
     setScreenStatus('Connecting...');
+    setScreenConnectButton(true);
+    if (isDemoModeDetail()) {
+      if (!screenPollTimer) screenPollTimer = setInterval(fetchAndShowScreen, 4000);
+      drawDemoDesktop(currentNode);
+      if (hint) hint.textContent = 'Pratinjau layar simulasi aktif.';
+      setScreenStatus('Connected');
+      setScreenConnectButton(true);
+      return;
+    }
+    if (!screenPollTimer) screenPollTimer = setInterval(fetchAndShowScreen, 4000);
+    fetchAndShowScreen();
 
     fetch('/api/devices/' + encodeURIComponent(nodeId) + '/desktop', { credentials: 'same-origin' })
       .then(function (r) {
@@ -842,40 +912,50 @@
         });
       })
       .then(function (res) {
-        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
+        if (!currentNode || String(currentNode.id) !== String(nodeId) || !screenPollTimer) return;
         if (!res.ok || !res.data || !res.data.success) {
-          stopScreenPoll();
           var rawMsg = (res.data && (res.data.message || res.data.error)) || 'MeshAgent unreachable: pastikan MESHCENTRAL_URL dan agent aktif.';
-          var errMsg = rawMsg;
-          if (res.status && res.status >= 400) errMsg = 'HTTP ' + res.status + ': ' + rawMsg;
-          if (overlay) overlay.style.display = 'flex';
-          if (hint) hint.textContent = errMsg;
-          setScreenStatus('Disconnected');
-          setScreenConnectButton(false);
+          desktopWaitingMessage = 'MeshCentral tidak tersedia: ' + rawMsg + ' Menunggu frame dari agent asli.';
+          if (!getCurrentRemoteFrame()) {
+            if (overlay) overlay.style.display = 'flex';
+            if (hint) hint.textContent = desktopWaitingMessage;
+            setScreenStatus('Menunggu Agent');
+          }
           return;
         }
-        setScreenStatus('Connected');
-        setScreenConnectButton(true);
-        if (hint) {
-          if (res.data.sessionUrl) {
-            hint.innerHTML = 'MeshAgent Connected (' + esc(desktopModeLabel(desktopConnectMode)) + '). <a href="' + esc(res.data.sessionUrl) + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline">Buka Desktop MeshCentral</a>';
-          } else {
-            hint.textContent = 'Connected to MeshAgent remote desktop (' + desktopModeLabel(desktopConnectMode) + ').';
+        if (res.data.sessionUrl) {
+          try {
+            var sessionUrl = new URL(res.data.sessionUrl, window.location.href);
+            if (sessionUrl.protocol !== 'https:' && sessionUrl.protocol !== 'http:') throw new Error('invalid protocol');
+            desktopSessionUrl = sessionUrl.toString();
+            desktopWaitingMessage = 'Sesi MeshCentral tersedia. Buka konsol untuk melihat desktop asli.';
+            if (!getCurrentRemoteFrame()) setScreenStatus('Sesi MeshCentral tersedia');
+            if (hint) {
+              hint.replaceChildren(document.createTextNode('Sesi MeshCentral tersedia (' + desktopModeLabel(desktopConnectMode) + '). '));
+              var link = document.createElement('a');
+              link.href = desktopSessionUrl;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.textContent = 'Buka Desktop MeshCentral';
+              link.style.color = '#60a5fa';
+              link.style.textDecoration = 'underline';
+              hint.appendChild(link);
+            }
+          } catch (err) {
+            desktopSessionUrl = null;
+            desktopWaitingMessage = 'URL sesi MeshCentral tidak valid. Menunggu frame dari agent asli.';
+            if (hint) hint.textContent = desktopWaitingMessage;
           }
         }
-        if (!screenPollTimer) {
-          screenPollTimer = setInterval(fetchAndShowScreen, 4000);
-          fetchAndShowScreen();
-        }
-        updateRemoteControlState();
       })
       .catch(function () {
-        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
-        stopScreenPoll();
-        if (overlay) overlay.style.display = 'flex';
-        if (hint) hint.textContent = 'MeshAgent unreachable: gagal menghubungi backend.';
-        setScreenStatus('Disconnected');
-        setScreenConnectButton(false);
+        if (!currentNode || String(currentNode.id) !== String(nodeId) || !screenPollTimer) return;
+        desktopWaitingMessage = 'Backend MeshCentral tidak merespons. Menunggu frame dari agent asli.';
+        if (!getCurrentRemoteFrame()) {
+          if (overlay) overlay.style.display = 'flex';
+          if (hint) hint.textContent = desktopWaitingMessage;
+          setScreenStatus('Menunggu Agent');
+        }
       });
   }
 
@@ -886,13 +966,14 @@
     var hint = q('dd-screen-hint');
     var img = q('dd-screen-img');
     var canvas = q('dd-sim-canvas');
+    desktopSessionUrl = null;
+    desktopWaitingMessage = 'Sesi desktop diputus.';
     if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
     if (canvas) canvas.style.display = 'none';
     if (overlay) overlay.style.display = 'flex';
     setScreenStatus('Disconnected');
     setScreenConnectButton(false);
     var msg = lock ? 'Sesi desktop diputus dan perangkat dikunci.' : 'Sesi desktop diputus.';
-    if (lock && node && isSimulatedLabNode(node)) msg = 'Sesi desktop diputus dan perangkat dikunci (simulasi).';
     if (hint) hint.textContent = msg;
     updateRemoteControlState();
   }
@@ -910,19 +991,19 @@
     if (!currentNode || !screenPollTimer) return;
     var node = currentNode;
     var nodeId = node.id;
-    var isSim = isSimulatedLabNode(node);
+    if (isDemoModeDetail()) {
+      drawDemoDesktop(node);
+      updateRemoteControlState();
+      return;
+    }
     var frame = getDisplayFrameForNode(node);
-    var frameFresh = !!(frame && isFreshFrameMeta(frame));
-    if (frame && (frameFresh || !isSim)) {
+    if (frame && isFreshFrameMeta(frame) && (frame.type || 'screen') === 'screen') {
       if (!currentScreenMeta || currentScreenMeta.dataUrl !== frame.dataUrl ||
           Number(currentScreenMeta.updatedAt) !== Number(frame.updatedAt)) {
         showScreenImg(frame.dataUrl, frame);
       }
-      if (frameFresh) {
-        updateRemoteControlState();
-        return;
-      }
-      /* Non-simulation frames stay visible while stale, but keep polling for newer. */
+      updateRemoteControlState();
+      return;
     }
     fetch('/api/devices/' + encodeURIComponent(nodeId) + '/media')
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -931,7 +1012,7 @@
         if (d && currentNode && typeof d.remote_control_enabled === 'boolean') {
           currentNode.remote_control_enabled = d.remote_control_enabled;
         }
-        if (d && d.frame && isSafeFrameUrl(d.frame.dataUrl)) {
+        if (d && d.frame && d.frame.type === 'screen' && isSafeFrameUrl(d.frame.dataUrl)) {
           var meta = {
             type: d.frame.type || 'screen',
             updatedAt: frameTimestampMs(d.frame.updatedAt) || Date.now(),
@@ -940,63 +1021,49 @@
             height: d.frame.height,
             remoteControlEnabled: d.remote_control_enabled === true || d.frame.remoteControlEnabled === true,
           };
-          if (!isSim || isFreshFrameMeta(meta)) {
+          if (isFreshFrameMeta(meta)) {
             showScreenImg(d.frame.dataUrl, meta);
             updateRemoteControlState();
             return;
           }
         }
-        if (isSimulatedLabNode(currentNode)) {
-          refreshSimNodeAndDraw(currentNode);
-        } else {
-          updateRemoteControlState();
-        }
+        showWaitingForDesktopFrame();
       })
       .catch(function () {
         if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
-        if (isSimulatedLabNode(currentNode)) {
-          refreshSimNodeAndDraw(currentNode);
-        } else {
-          updateRemoteControlState();
-        }
+        showWaitingForDesktopFrame();
       });
   }
-  function refreshSimNodeAndDraw(node) {
-    var nodeId = node.id;
-    fetch('/api/devices/' + encodeURIComponent(nodeId))
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
-        if (data && data.success && data.node) {
-          data.node._telemetry = (data.telemetry && data.telemetry.length)
-            ? data.telemetry
-            : (currentNode._telemetry || []);
-          currentNode = data.node;
-        }
-        var frame = getDisplayFrameForNode(currentNode);
-        if (frame && isSafeFrameUrl(frame.dataUrl)) { showScreenImg(frame.dataUrl, frame); return; }
-        if (isSimulatedLabNode(currentNode)) {
-          showSimDesktop(currentNode);
-        } else {
-          updateRemoteControlState();
-        }
-      })
-      .catch(function () {
-        if (!currentNode || String(currentNode.id) !== String(nodeId)) return;
-        var frame = getDisplayFrameForNode(currentNode);
-        if (frame && isSafeFrameUrl(frame.dataUrl)) { showScreenImg(frame.dataUrl, frame); return; }
-        if (isSimulatedLabNode(currentNode)) {
-          showSimDesktop(currentNode);
-        } else {
-          updateRemoteControlState();
-        }
-      });
+  function showWaitingForDesktopFrame() {
+    if (!currentNode || getCurrentRemoteFrame()) return;
+    var img = q('dd-screen-img');
+    var overlay = q('dd-screen-overlay');
+    var hint = q('dd-screen-hint');
+    if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
+    if (overlay) overlay.style.display = 'flex';
+    if (hint) {
+      if (desktopSessionUrl) {
+        hint.replaceChildren(document.createTextNode('Sesi MeshCentral tersedia. '));
+        var link = document.createElement('a');
+        link.href = desktopSessionUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Buka Desktop MeshCentral';
+        link.style.color = '#60a5fa';
+        link.style.textDecoration = 'underline';
+        hint.appendChild(link);
+      } else {
+        hint.textContent = desktopWaitingMessage;
+      }
+    }
+    setScreenStatus(desktopSessionUrl ? 'Sesi MeshCentral tersedia' : 'Menunggu Agent');
+    updateRemoteControlState();
   }
   function showScreenImg(dataUrl, meta) {
     var img     = q('dd-screen-img');
     var overlay = q('dd-screen-overlay');
     var canvas  = q('dd-sim-canvas');
-    if (!img || !dataUrl) return;
+    if (!img || !isSafeFrameUrl(dataUrl) || (meta && meta.type && meta.type !== 'screen')) return;
     var normalized = normalizeScreenMeta(meta);
     if (currentNode && normalized.remoteControlEnabled) currentNode.remote_control_enabled = true;
     currentScreenMeta = {
@@ -1014,342 +1081,9 @@
     if (canvas) canvas.style.display = 'none';
     if (overlay) overlay.style.display = 'none';
     setScreenStatus('Connected');
-    updateRemoteControlState();
-  }
-  function showSimDesktop(node) {
-    var canvas  = q('dd-sim-canvas');
-    var img     = q('dd-screen-img');
-    var overlay = q('dd-screen-overlay');
-    if (!canvas || !node) return;
-    currentScreenMeta = null;
-    if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
-    if (overlay) overlay.style.display = 'none';
-    canvas.style.display = 'block';
-    setScreenStatus('Connected (Simulasi)');
     setScreenConnectButton(true);
-    drawSimDesktopCanvas(canvas, node);
     updateRemoteControlState();
   }
-
-  /* Lightweight Canvas desktop simulation */
-  function simNum(value) {
-    if (value === null || value === undefined || value === '' || isNaN(Number(value))) return null;
-    return Number(value);
-  }
-  function simPct(value) {
-    var n = simNum(value);
-    return n == null ? '-' : Math.round(Math.max(0, Math.min(100, n))) + '%';
-  }
-  function fmtSimUptime(seconds) {
-    var n = simNum(seconds);
-    if (n == null) return '-';
-    n = Math.max(0, Math.floor(n));
-    var days = Math.floor(n / 86400);
-    var hours = Math.floor((n % 86400) / 3600);
-    var mins = Math.floor((n % 3600) / 60);
-    if (days > 0) return days + 'd ' + hours + 'h ' + mins + 'm';
-    if (hours > 0) return hours + 'h ' + mins + 'm';
-    return mins + 'm';
-  }
-  function latestSimTelemetry(node) {
-    var arr = node && Array.isArray(node._telemetry) ? node._telemetry : [];
-    var t = arr.length ? arr[arr.length - 1] : null;
-    return {
-      cpu_percent: t && t.cpu_percent != null ? t.cpu_percent : (node ? node.cpu_percent : null),
-      ram_percent: t && t.ram_percent != null ? t.ram_percent : (node ? node.ram_percent : null),
-      disk_percent: t && t.disk_percent != null ? t.disk_percent : (node ? node.disk_percent : null),
-      uptime: t && t.uptime != null ? t.uptime : (node ? node.uptime : null),
-    };
-  }
-  function roundRectPath(ctx, x, y, w, h, r) {
-    var rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x, y + h, rr);
-    ctx.arcTo(x, y + h, x, y, rr);
-    ctx.arcTo(x, y, x + w, y, rr);
-    ctx.closePath();
-  }
-  function fillRoundRect(ctx, x, y, w, h, r, fill, stroke, lineWidth) {
-    roundRectPath(ctx, x, y, w, h, r);
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth || 1; ctx.stroke(); }
-  }
-  function drawLiveBadge(ctx, W, s, accent) {
-    var text = 'LIVE SIMULASI';
-    var fs = Math.max(11, Math.round(12 * s));
-    ctx.font = '700 ' + fs + 'px "Segoe UI",Arial,sans-serif';
-    var tw = ctx.measureText(text).width;
-    var dotR = Math.max(3, 4 * s);
-    var padX = 11 * s;
-    var gap = 6 * s;
-    var w = tw + padX * 2 + dotR * 2 + gap;
-    var h = Math.max(22, 26 * s);
-    var x = W - w - 14 * s;
-    var y = 14 * s;
-    fillRoundRect(ctx, x, y, w, h, h / 2, 'rgba(6,14,26,0.84)', accent, 1.5 * s);
-    ctx.beginPath();
-    ctx.arc(x + padX + dotR, y + h / 2, dotR, 0, Math.PI * 2);
-    ctx.fillStyle = '#22c55e';
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = '700 ' + fs + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText(text, x + padX + dotR * 2 + gap, y + h / 2 + 0.5);
-  }
-  function drawTelemetryCard(ctx, x, y, w, h, label, value, color, s) {
-    fillRoundRect(ctx, x, y, w, h, 7 * s, 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.18)', 1);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.font = '600 ' + Math.max(10, Math.round(11 * s)) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillStyle = 'rgba(235,245,255,0.74)';
-    ctx.fillText(label, x + 10 * s, y + 8 * s);
-    ctx.font = '700 ' + Math.max(16, Math.round(20 * s)) + 'px Consolas,monospace';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(simPct(value), x + 10 * s, y + 22 * s);
-    var barX = x + 10 * s;
-    var barW = Math.max(10, w - 20 * s);
-    var barH = Math.max(4, 5 * s);
-    var barY = y + h - 13 * s;
-    fillRoundRect(ctx, barX, barY, barW, barH, barH / 2, 'rgba(255,255,255,0.16)');
-    var v = simNum(value);
-    if (v != null) {
-      var pct = Math.max(0, Math.min(100, v));
-      if (pct > 0) fillRoundRect(ctx, barX, barY, Math.max(barH, barW * pct / 100), barH, barH / 2, color);
-    }
-  }
-  function drawWindowsSimDesktop(ctx, W, H, s, node, tele) {
-    var grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#0a4ea3');
-    grad.addColorStop(0.55, '#1b8bd4');
-    grad.addColorStop(1, '#6fd0ef');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-    var glow = ctx.createRadialGradient(W * 0.72, H * 0.18, 0, W * 0.72, H * 0.18, Math.max(W, H) * 0.55);
-    glow.addColorStop(0, 'rgba(255,255,255,0.22)');
-    glow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(5,47,94,0.34)';
-    ctx.beginPath();
-    ctx.moveTo(0, H * 0.68);
-    ctx.bezierCurveTo(W * 0.2, H * 0.5, W * 0.32, H * 0.85, W * 0.5, H * 0.68);
-    ctx.bezierCurveTo(W * 0.68, H * 0.52, W * 0.8, H * 0.82, W, H * 0.62);
-    ctx.lineTo(W, H);
-    ctx.lineTo(0, H);
-    ctx.closePath();
-    ctx.fill();
-
-    var iconX = 22 * s, iconY = 24 * s;
-    fillRoundRect(ctx, iconX, iconY, 18 * s, 14 * s, 2 * s, 'rgba(255,255,255,0.82)');
-    fillRoundRect(ctx, iconX - 2 * s, iconY + 14 * s, 22 * s, 4 * s, 1 * s, 'rgba(230,246,255,0.86)');
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.font = Math.round(9 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText('This PC', iconX + 9 * s, iconY + 22 * s);
-    fillRoundRect(ctx, iconX, iconY + 44 * s, 17 * s, 13 * s, 2 * s, 'rgba(220,239,255,0.76)');
-    ctx.fillStyle = 'rgba(255,255,255,0.76)';
-    ctx.fillText('Recycle Bin', iconX + 9 * s, iconY + 63 * s);
-
-    var barH = Math.max(32, 44 * s);
-    var taskY = H - barH + barH / 2;
-    fillRoundRect(ctx, 0, H - barH, W, barH, 0, 'rgba(6,20,40,0.88)');
-    fillRoundRect(ctx, 18 * s, taskY - 11 * s, Math.min(190 * s, W * 0.24), 22 * s, 11 * s, 'rgba(255,255,255,0.12)');
-    ctx.fillStyle = 'rgba(235,245,255,0.78)';
-    ctx.font = Math.round(10 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Cari', 36 * s, taskY);
-    for (var i = 0; i < 3; i++) {
-      fillRoundRect(ctx, W / 2 - 42 * s + i * 26 * s, taskY - 9 * s, 17 * s, 17 * s, 4 * s,
-        i === 0 ? 'rgba(56,189,248,0.58)' : 'rgba(255,255,255,0.18)');
-    }
-    var now = new Date();
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#e6f4ff';
-    ctx.font = '600 ' + Math.round(11 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText(now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), W - 16 * s, taskY - 5 * s);
-    ctx.font = Math.round(9 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillStyle = 'rgba(230,244,255,0.72)';
-    ctx.fillText(now.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }), W - 16 * s, taskY + 8 * s);
-
-    var winW = Math.min(W - 70 * s, 760 * s);
-    var winH = Math.min(H - barH - 48 * s, 410 * s);
-    winW = Math.max(220, winW);
-    winH = Math.max(190, winH);
-    var winX = (W - winW) / 2;
-    var winY = Math.max(18 * s, (H - barH - winH) / 2);
-    fillRoundRect(ctx, winX + 5 * s, winY + 7 * s, winW, winH, 14 * s, 'rgba(0,0,0,0.26)');
-    fillRoundRect(ctx, winX, winY, winW, winH, 14 * s, 'rgba(8,25,48,0.9)', 'rgba(159,220,255,0.78)', 1.3 * s);
-    fillRoundRect(ctx, winX, winY, winW, 34 * s, 14 * s, 'rgba(6,19,38,0.95)');
-    ctx.fillStyle = 'rgba(6,19,38,0.95)';
-    ctx.fillRect(winX, winY + 20 * s, winW, 14 * s);
-    var colors = ['#ff5f57', '#febc2e', '#28c840'];
-    for (var c = 0; c < 3; c++) {
-      ctx.beginPath();
-      ctx.arc(winX + 20 * s + c * 15 * s, winY + 17 * s, 4 * s, 0, Math.PI * 2);
-      ctx.fillStyle = colors[c];
-      ctx.fill();
-    }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 ' + Math.round(10 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillStyle = '#9fdcff';
-    ctx.fillText('SIMULASI DESKTOP \u2014 WINDOWS 11', winX + 64 * s, winY + 17 * s);
-
-    var cx = winX + winW / 2;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 ' + Math.max(20, Math.round(34 * s)) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText(String(node.hostname || '-'), cx, winY + 82 * s);
-    ctx.fillStyle = '#bfe8ff';
-    ctx.font = Math.round(14 * s) + 'px Consolas,monospace';
-    ctx.fillText('IP: ' + String(node.ip_address || '-'), cx, winY + 112 * s);
-    ctx.fillStyle = 'rgba(230,244,255,0.8)';
-    ctx.font = Math.round(12 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText(String(node.os_name || 'Windows 11 Pro') + '  \u2022  Uptime: ' + fmtSimUptime(tele.uptime), cx, winY + 136 * s);
-
-    var pad = 28 * s;
-    var gap = 14 * s;
-    var cardW = Math.max(60, (winW - pad * 2 - gap * 2) / 3);
-    var cardH = Math.max(52, 66 * s);
-    var cardY = winY + 166 * s;
-    drawTelemetryCard(ctx, winX + pad, cardY, cardW, cardH, 'CPU', tele.cpu_percent, '#38bdf8', s);
-    drawTelemetryCard(ctx, winX + pad + cardW + gap, cardY, cardW, cardH, 'RAM', tele.ram_percent, '#a78bfa', s);
-    drawTelemetryCard(ctx, winX + pad + (cardW + gap) * 2, cardY, cardW, cardH, 'DISK', tele.disk_percent, '#34d399', s);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = Math.round(10 * s) + 'px Consolas,monospace';
-    ctx.fillStyle = 'rgba(230,244,255,0.56)';
-    ctx.fillText('Telemetri realtime \u2022 Mode simulasi ringan', winX + pad, winY + winH - 24 * s);
-    drawLiveBadge(ctx, W, s, '#38bdf8');
-  }
-  function drawUbuntuSimDesktop(ctx, W, H, s, node, tele) {
-    var grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#2c001e');
-    grad.addColorStop(0.55, '#5e2750');
-    grad.addColorStop(1, '#1a0814');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(255,255,255,0.04)';
-    ctx.beginPath();
-    ctx.arc(W * 0.82, H * 0.18, W * 0.26, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(W * 0.18, H * 0.86, W * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    var topH = Math.max(26, 30 * s);
-    fillRoundRect(ctx, 0, 0, W, topH, 0, 'rgba(12,5,11,0.88)');
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f7eff5';
-    ctx.font = '600 ' + Math.round(11 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('Activities', 14 * s, topH / 2);
-    ctx.textAlign = 'center';
-    ctx.fillText(String(node.os_name || 'Ubuntu 26.04.1 LTS'), W / 2, topH / 2);
-    var now = new Date();
-    ctx.textAlign = 'right';
-    ctx.font = Math.round(11 * s) + 'px Consolas,monospace';
-    ctx.fillText(now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), W - 14 * s, topH / 2);
-
-    var dockW = Math.max(44, 56 * s);
-    fillRoundRect(ctx, 0, topH, dockW, H - topH, 0, 'rgba(12,5,11,0.8)');
-    var dockCx = dockW / 2;
-    ctx.beginPath();
-    ctx.arc(dockCx, topH + 32 * s, 14 * s, 0, Math.PI * 2);
-    ctx.fillStyle = '#e95420';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(dockCx, topH + 32 * s, 5 * s, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6 * s;
-    ctx.stroke();
-    for (var i = 0; i < 4; i++) {
-      fillRoundRect(ctx, dockCx - 10 * s, topH + (66 + i * 28) * s, 20 * s, 20 * s, 5 * s, 'rgba(255,255,255,0.18)');
-    }
-    ctx.beginPath();
-    ctx.arc(dockW - 4 * s, topH + 32 * s, 2.5 * s, 0, Math.PI * 2);
-    ctx.fillStyle = '#e95420';
-    ctx.fill();
-
-    var winW = Math.min(W - dockW - 58 * s, 800 * s);
-    var winH = Math.min(H - topH - 42 * s, 420 * s);
-    winW = Math.max(220, winW);
-    winH = Math.max(190, winH);
-    var winX = dockW + (W - dockW - winW) / 2;
-    var winY = Math.max(topH + 18 * s, topH + (H - topH - winH) / 2);
-    fillRoundRect(ctx, winX + 5 * s, winY + 7 * s, winW, winH, 12 * s, 'rgba(0,0,0,0.3)');
-    fillRoundRect(ctx, winX, winY, winW, winH, 12 * s, 'rgba(48,10,36,0.94)', 'rgba(233,84,32,0.82)', 1.3 * s);
-    fillRoundRect(ctx, winX, winY, winW, 34 * s, 12 * s, 'rgba(35,16,29,0.97)');
-    ctx.fillStyle = 'rgba(35,16,29,0.97)';
-    ctx.fillRect(winX, winY + 20 * s, winW, 14 * s);
-    var colors = ['#e95420', '#f0c674', '#8bd17c'];
-    for (var c = 0; c < 3; c++) {
-      ctx.beginPath();
-      ctx.arc(winX + 20 * s + c * 15 * s, winY + 17 * s, 4 * s, 0, Math.PI * 2);
-      ctx.fillStyle = colors[c];
-      ctx.fill();
-    }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 ' + Math.round(10 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillStyle = '#f4c7b8';
-    ctx.fillText('SIMULASI DESKTOP \u2014 UBUNTU', winX + 64 * s, winY + 17 * s);
-
-    var cx = winX + winW / 2;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 ' + Math.max(20, Math.round(34 * s)) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText(String(node.hostname || '-'), cx, winY + 82 * s);
-    ctx.fillStyle = '#f4c7b8';
-    ctx.font = Math.round(14 * s) + 'px Consolas,monospace';
-    ctx.fillText('IP: ' + String(node.ip_address || '-'), cx, winY + 112 * s);
-    ctx.fillStyle = 'rgba(247,239,245,0.82)';
-    ctx.font = Math.round(12 * s) + 'px "Segoe UI",Arial,sans-serif';
-    ctx.fillText(String(node.os_name || 'Ubuntu 26.04.1 LTS') + '  \u2022  Uptime: ' + fmtSimUptime(tele.uptime), cx, winY + 136 * s);
-
-    var pad = 28 * s;
-    var gap = 14 * s;
-    var cardW = Math.max(60, (winW - pad * 2 - gap * 2) / 3);
-    var cardH = Math.max(52, 66 * s);
-    var cardY = winY + 166 * s;
-    drawTelemetryCard(ctx, winX + pad, cardY, cardW, cardH, 'CPU', tele.cpu_percent, '#fb923c', s);
-    drawTelemetryCard(ctx, winX + pad + cardW + gap, cardY, cardW, cardH, 'RAM', tele.ram_percent, '#facc15', s);
-    drawTelemetryCard(ctx, winX + pad + (cardW + gap) * 2, cardY, cardW, cardH, 'DISK', tele.disk_percent, '#4ade80', s);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = Math.round(10 * s) + 'px Consolas,monospace';
-    ctx.fillStyle = 'rgba(247,239,245,0.58)';
-    ctx.fillText('$ uname -r 7.0.0-31-generic  \u2022  Mode simulasi ringan', winX + pad, winY + winH - 24 * s);
-    drawLiveBadge(ctx, W, s, '#e95420');
-  }
-  function drawSimDesktopCanvas(canvas, node) {
-    if (!canvas || !node) return;
-    var W = canvas.clientWidth || 960;
-    var H = canvas.clientHeight || 540;
-    if (W < 10 || H < 10) return;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var targetW = Math.round(W * dpr);
-    var targetH = Math.round(H * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-    var ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    var s = Math.max(0.7, Math.min(W / 960, H / 540));
-    var tele = latestSimTelemetry(node);
-    var osText = String(node.os_platform || '') + ' ' + String(node.os_name || '');
-    if (/linux|ubuntu/i.test(osText)) drawUbuntuSimDesktop(ctx, W, H, s, node, tele);
-    else drawWindowsSimDesktop(ctx, W, H, s, node, tele);
-  }
-
   /* EITSS log auto-refresh */
   function startEitssLog() {
     updateEitssLogMeta();
@@ -1467,10 +1201,10 @@
             setRdpStatus('Terbuka', 'open');
           } else if (data.status === 'simulated') {
             setRdpStatus('Simulasi', 'sim');
-            if (simNote) { simNote.style.display = 'block'; simNote.textContent = 'Node simulasi: RDP asli tidak tersedia. Gunakan Web-RDP (Mode Simulasi) untuk demo presentasi.'; }
+            if (simNote) { simNote.style.display = 'block'; simNote.textContent = 'RDP asli tidak tersedia untuk node ini. Tampilan Desktop web memerlukan agent asli yang mengirim frame layar.'; }
           } else {
             setRdpStatus('Tertutup', 'closed');
-            if (simNote) { simNote.style.display = 'block'; simNote.textContent = 'Port ' + String(data.port || port) + ' tidak bisa dijangkau. Ini normal bila beda VLAN/Wi-Fi kampus atau RDP dimatikan. Gunakan fallback Web-RDP (Mode Simulasi).'; }
+            if (simNote) { simNote.style.display = 'block'; simNote.textContent = 'Port ' + String(data.port || port) + ' tidak bisa dijangkau. Desktop web memerlukan MeshCentral atau agent asli yang mengirim frame layar.'; }
           }
         })
         .catch(function () {
@@ -1507,13 +1241,7 @@
       if (!currentNode) return;
       closeRdpModal();
       switchTab('desktop');
-      if (isSimulatedLabNode(currentNode)) {
-        startScreenPoll();
-        setScreenStatus('Mode Web-RDP simulasi aktif untuk ' + (currentNode.hostname || 'device') + '. (Demo tanpa port 3389)');
-      } else {
-        startScreenPoll();
-        setScreenStatus('Fallback Web-RDP (Mode Simulasi/Tampilan Web) aktif. Gunakan tampilan web ini bila RDP 3389 diblokir jaringan.');
-      }
+      connectMeshAgentDesktop(desktopConnectMode);
     }
 
     function openRdpCredentialsModal() {
@@ -1823,6 +1551,7 @@
   function onSseMediaFrame(deviceId, dataUrl, meta) {
     if (!currentNode || String(currentNode.id) !== String(deviceId)) return;
     if (currentTab !== 'desktop' || !screenPollTimer) return;
+    if (meta && meta.type && meta.type !== 'screen') return;
     if (!isSafeFrameUrl(dataUrl)) return;
     showScreenImg(dataUrl, meta || {});
   }

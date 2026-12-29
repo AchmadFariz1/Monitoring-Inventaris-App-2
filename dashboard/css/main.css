@@ -26,18 +26,19 @@ body.dark-mode{
   --status-offline-text:#fca5a5;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{width:100%;min-height:100%}
 body{
   font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
   font-size:13px; color:var(--text);
-  background:var(--bg2); min-height:100vh;
+  background:var(--bg2); min-height:100vh; width:100%;
   display:flex; flex-direction:column;
 }
 
 /* â”€â”€ NAVBAR (48 px) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .navbar{
   height:52px; flex-shrink:0;
-  /* Brand gradient: deep blue to EITSS green, dark enough for white text */
-  background:linear-gradient(90deg, #003b73 0%, #004f7c 38%, #1f6b5c 72%, #2e7d32 100%);
+  /* Brand gradient: deep blue (#0d477a) -> green (#68b82e) -> lime (#b5d93f) */
+  background:linear-gradient(90deg, #0d477a 0%, #68b82e 55%, #b5d93f 100%);
   display:flex; align-items:center;
   justify-content:space-between;
   padding:0 14px 0 12px;
@@ -53,12 +54,12 @@ body{
   display:flex;align-items:center;justify-content:center;
   flex-shrink:0;
 }
-.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.brand-text{display:flex;flex-direction:row;align-items:center;gap:8px;line-height:1;min-width:0}
 .brand-name{
   color:#fff;font-weight:700;font-size:17px;letter-spacing:.4px;
 }
 .brand-sub{
-  color:rgba(255,255,255,.92);font-size:11px;font-weight:400;
+  color:#1b4332;font-size:11px;font-weight:600;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 /* Right cluster */
@@ -70,16 +71,6 @@ body{
   padding:5px 10px;border-radius:3px;text-decoration:none;
 }
 .nav-login-btn:hover{background:rgba(0,0,0,.16);text-decoration:underline}
-/* SSE status: quiet inline indicator, blends into navbar */
-.sse-pill{
-  display:inline-flex;align-items:center;gap:6px;
-  font-size:11px;color:rgba(255,255,255,.92);
-  background:transparent;
-  padding:0 2px;
-}
-.sse-dot{width:7px;height:7px;border-radius:50%;background:#fbbf24}
-.sse-pill.sse-connected .sse-dot{background:#86efac}
-.sse-pill.sse-disconnected .sse-dot{background:#fca5a5}
 /* Profile button */
 .profile-wrap { position: relative; }
 .profile-btn {
@@ -122,8 +113,8 @@ body{
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--bg);
+  border: 1px solid var(--bdr);
   border-radius: 10px;
   min-width: 220px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
@@ -140,24 +131,24 @@ body{
   text-align: left;
   padding: 10px 16px;
   font-size: 14px;
-  color: #374151;
+  color: var(--text);
   text-decoration: none;
   background: none;
   border: none;
   cursor: pointer;
   outline: none;
 }
-.dd-item:hover { background: #f3f4f6; }
+.dd-item:hover { background: var(--bg2); }
 .dd-ico {
   width: 18px;
   height: 18px;
-  color: #4a5568;
+  color: var(--muted);
   flex-shrink: 0;
 }
 .dd-has-sub { justify-content: space-between; }
 .dd-left { display: inline-flex; align-items: center; gap: 14px; }
-.dd-chevron-r { color: #4a5568; flex-shrink: 0; }
-.dd-divider { border: none; border-top: 1px solid #e5e7eb; margin: 4px 0; }
+.dd-chevron-r { color: var(--muted); flex-shrink: 0; }
+.dd-divider { border: none; border-top: 1px solid var(--bdr); margin: 4px 0; }
 
 /* UI Settings floating submenu */
 .dd-sub-wrap { position: relative; }
@@ -168,8 +159,8 @@ body{
   top: 0;
   margin-right: 4px;
   min-width: 210px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--bg);
+  border: 1px solid var(--bdr);
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
   padding: 8px 12px;
@@ -183,7 +174,7 @@ body{
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #374151;
+  color: var(--text);
   padding: 5px 0;
   cursor: pointer;
 }
@@ -192,10 +183,10 @@ body{
   align-items: center;
   justify-content: space-between;
   font-size: 13px;
-  color: #374151;
+  color: var(--text);
   padding-top: 6px;
   margin-top: 4px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--bdr);
 }
 
 /* UI Settings live body modifiers */
@@ -206,7 +197,6 @@ body.compact-header .app-shell { min-height: calc(100vh - 42px); }
 @media (max-width: 640px) {
   .navbar { height: 48px; padding: 0 10px; }
   .brand-sub { display: none; }
-  .sse-pill #sse-status-text { display: none; }
   .navbar-right { gap: 8px; }
   .profile-name { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -270,17 +260,17 @@ body.is-authenticated #btn-nav-login{display:none}
 }
 
 /* â”€â”€ APP SHELL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-.app-shell{display:flex;flex:1;min-height:calc(100vh - 52px)}
+.app-shell{display:flex;flex:1;width:100%;min-height:calc(100vh - 52px)}
 
 /* â”€â”€ SIDEBAR RAIL (54 px, solid lime) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .sidebar{
   width:54px;flex-shrink:0;
-  background:#2e7d32;
+  background:#68b82e;
   display:flex;flex-direction:column;
   align-items:center;padding-top:10px;gap:6px;
 }
 .nav-icon{
-  width:38px;height:38px;border-radius:8px;
+  width:38px;height:38px;border-radius:4px;
   display:flex;align-items:center;justify-content:center;
   color:#fff;text-decoration:none;
   transition:background .12s,color .12s;
@@ -288,13 +278,15 @@ body.is-authenticated #btn-nav-login{display:none}
 .nav-icon:hover{background:rgba(255,255,255,.18)}
 .nav-icon:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .nav-icon.active{
-  background:rgba(255,255,255,.96);
+  background:#ffffff;
   color:#1b4332;
+  border-radius:2px;
+  margin-left:auto;
 }
 
 /* â”€â”€ MAIN CONTENT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-.main-content{flex:1;overflow-y:auto;background:var(--bg);padding:20px 24px}
-.page-section{display:none}
+.main-content{position:relative;flex:1;min-width:0;width:100%;overflow-y:auto;background:var(--bg);padding:20px 24px}
+.page-section{display:none;width:100%}
 .page-section.active{display:block}
 .page-heading{font-size:28px;font-weight:700;color:var(--text);margin-bottom:0}
 
@@ -311,8 +303,8 @@ body.is-authenticated #btn-nav-login{display:none}
 .tb-connect{background:#22a845;color:#fff;border-color:#1a9038}
 .tb-disconnect{background:#dc2626;color:#fff;border-color:#b91c1c}
 .tb-settings{background:#2563eb;color:#fff;border-color:#1d4ed8}
-.tb-plain{background:#fff;color:#333;border:1px solid #ccc}
-.tb-plain:hover{background:#f0f0f0}
+.tb-plain{background:var(--bg);color:var(--text);border:1px solid var(--bdr)}
+.tb-plain:hover{background:var(--bg2)}
 
 .tb-select,.tb-filter{
   padding:5px 8px;border:1px solid var(--bdr);border-radius:4px;
@@ -382,9 +374,6 @@ body.is-authenticated #btn-nav-login{display:none}
 
 /* Loading */
 .ph-loading{color:var(--muted);padding:30px;text-align:center}
-
-
-.main-content { position: relative; }
 
 /* Connect Agent modal */
 .ca-section{margin-bottom:14px}
