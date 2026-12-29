@@ -168,7 +168,8 @@ function connectSSE(){
   if(sse&&sse.readyState!==window.EventSource.CLOSED)return;
   if(sse){sse.close();sse=null;}
   setSse('connecting','Connecting');
-  var source=new window.EventSource('/api/stream');
+  var sseUrl = (window.EITSS_API && window.EITSS_API.streamUrl) ? window.EITSS_API.streamUrl('/api/stream') : '/api/stream';
+  var source=new window.EventSource(sseUrl);
   sse=source;
 
   source.onopen=function(){
@@ -461,6 +462,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var wasDemo=demoMode;
     clearDemoSession();
     if(!wasDemo){try{await fetch('/api/auth/logout',{method:'POST'});}catch(e){}}
+    if(window.EITSS_API&&window.EITSS_API.clearToken)window.EITSS_API.clearToken();
     showLoginView();setOffline(false);
     if(window.location.hash!=='#login')window.location.hash='login';
     else showLoginView();
