@@ -47,11 +47,13 @@
   }
 
   function setApiBase(url) {
+    var previous = getApiBase();
     var normalized = normalizeBaseUrl(url);
     if (!normalized) return false;
     try {
       localStorage.setItem(STORAGE_API_BASE, normalized);
     } catch (e) {}
+    if (normalized !== previous) clearToken();
     return true;
   }
 

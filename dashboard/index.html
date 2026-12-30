@@ -1242,6 +1242,7 @@
       <div class="rds-tabbar">
         <button type="button" class="rds-tab active" data-rdstab="agent">Agent</button>
         <button type="button" class="rds-tab" data-rdstab="anomali">Anomali &amp; Interval</button>
+        <button type="button" class="rds-tab" data-rdstab="backend">Backend</button>
       </div>
 
       <!-- ── TAB: AGENT ── -->
@@ -1350,6 +1351,21 @@
             <button type="submit" class="rds-btn-ok">Simpan</button>
           </div>
         </form>
+      </div>
+
+      <!-- ── TAB: BACKEND / TUNNEL URL ── -->
+      <div id="rds-panel-backend" class="rds-panel">
+        <p class="modal-sub" style="margin-bottom:12px">URL backend live (HTTPS tunnel cloudflared). Biarkan kosong untuk
+          mode lokal/simulasi. Gunakan <code>?api=https://…</code> atau tombol Simpan di bawah ini.</p>
+        <div class="set-row">
+          <label for="set-api-base">API Base URL</label>
+          <input type="url" id="set-api-base" class="set-input" placeholder="https://xxxx.trycloudflare.com">
+        </div>
+        <div id="set-api-feedback" class="set-feedback"></div>
+        <div class="rds-footer" style="margin-top:16px">
+          <button type="button" class="rds-btn-cancel" id="btn-api-clear">Reset</button>
+          <button type="button" class="rds-btn-ok" id="btn-api-save">Simpan &amp; Muat Ulang</button>
+        </div>
       </div>
 
       <!-- Footer buttons (only shown for Agent tab) -->

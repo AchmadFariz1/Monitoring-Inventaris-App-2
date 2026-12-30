@@ -829,6 +829,22 @@ window.EitssAccount={
       if (q('rds-encoding'))   q('rds-encoding').value   = rds.encoding   || 'webp';
     }
 
+    /* ── Backend / Tunnel URL setting ── */
+    function loadApiBaseSetting() {
+      var input = q('set-api-base');
+      var fb = q('set-api-feedback');
+      if (input) input.value = (window.EITSS_API && window.EITSS_API.getApiBase ? window.EITSS_API.getApiBase() : '') || '';
+      if (fb) { fb.textContent = ''; fb.className = 'set-feedback'; }
+    }
+
+    function removeApiQueryParam() {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.delete('api');
+        history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+
     /* Switch tabs inside the modal */
     function switchRdsTab(tabName) {
       document.querySelectorAll('.rds-tab').forEach(function(t) {
@@ -848,6 +864,7 @@ window.EitssAccount={
     function openSettingsModal() {
       loadSettings();
       loadRdsSettings();
+      loadApiBaseSetting();
       switchRdsTab('agent');
       var fb = q('rds-agent-feedback');
       if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
@@ -867,6 +884,29 @@ window.EitssAccount={
     q('btn-close-settings')  && q('btn-close-settings').addEventListener('click',  closeSettingsModal);
     q('btn-cancel-settings') && q('btn-cancel-settings').addEventListener('click', closeSettingsModal);
     q('btn-rds-cancel')      && q('btn-rds-cancel').addEventListener('click',      closeSettingsModal);
+    q('btn-api-save') && q('btn-api-save').addEventListener('click', function() {
+      var input = q('set-api-base');
+      var fb = q('set-api-feedback');
+      if (!input || !window.EITSS_API || !window.EITSS_API.setApiBase) return;
+      var val = input.value.trim();
+      var ok = val ? window.EITSS_API.setApiBase(val) : window.EITSS_API.clearApiBase();
+      if (!ok && val) {
+        if (fb) { fb.textContent = 'URL tidak valid. Gunakan https://… atau http://localhost:3000'; fb.className = 'set-feedback error'; }
+        return;
+      }
+      removeApiQueryParam();
+      if (fb) { fb.textContent = 'Tersimpan. Memuat ulang…'; fb.className = 'set-feedback success'; }
+      setTimeout(function() { location.reload(); }, 500);
+    });
+    q('btn-api-clear') && q('btn-api-clear').addEventListener('click', function() {
+      var input = q('set-api-base');
+      var fb = q('set-api-feedback');
+      if (input) input.value = '';
+      if (window.EITSS_API && window.EITSS_API.clearApiBase) window.EITSS_API.clearApiBase();
+      removeApiQueryParam();
+      if (fb) { fb.textContent = 'Di-reset. Memuat ulang…'; fb.className = 'set-feedback success'; }
+      setTimeout(function() { location.reload(); }, 500);
+    });
     /* Close on overlay click */
     sm && sm.addEventListener('click', function(e) {
       if (e.target === sm) closeSettingsModal();

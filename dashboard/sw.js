@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'eitss-v15';
+const CACHE_NAME = 'eitss-v16';
 const STATIC_ASSETS = [
   './',
 ];

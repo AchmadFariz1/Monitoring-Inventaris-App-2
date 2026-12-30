@@ -12,6 +12,15 @@ function isStaticDemoHost(){
   return /github\.io$/i.test(window.location.hostname);
 }
 
+function hasLiveApiBase(){
+  return !!(window.EITSS_API&&window.EITSS_API.getApiBase&&window.EITSS_API.getApiBase());
+}
+
+function setLoginMessage(message){
+  var fb=q('login-feedback');
+  if(fb)fb.textContent=message||'';
+}
+
 function isDemoCredential(username,password){
   var u=String(username||'').trim().toLowerCase();
   var okUser=u==='admin@eitss.local'||u==='asisten1';
@@ -236,10 +245,12 @@ function connectSSE(){
 
   source.onerror=function(){
     if(sse!==source)return;
-    setSse('disconnected','Reconnecting...');
+    setSse('disconnected',hasLiveApiBase()?'Backend tunnel offline':'Reconnecting...');
     source.close();sse=null;
     setOffline(true);
-    window.EitssDevices&&window.EitssDevices.loadFromCache&&window.EitssDevices.loadFromCache();
+    if(!hasLiveApiBase()){
+      window.EitssDevices&&window.EitssDevices.loadFromCache&&window.EitssDevices.loadFromCache();
+    }
     if(!reconnTimer&&authenticated){
       reconnTimer=setTimeout(function(){reconnTimer=null;connectSSE();},5000);
     }
@@ -335,19 +346,32 @@ function completeDemoLogin(username,password,remember){
 }
 
 async function bootstrap(){
+  var liveApi=hasLiveApiBase();
   var savedBeforeLoad=readDemoSession();
   var isLocalStatic=(window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1')&&
     window.location.port!==''&&window.location.port!== '3000';
-  if(savedBeforeLoad&&(isStaticDemoHost()||isLocalStatic)){restoreDemoDashboard(savedBeforeLoad);return;}
+  if(!liveApi&&savedBeforeLoad&&(isStaticDemoHost()||isLocalStatic)){restoreDemoDashboard(savedBeforeLoad);return;}
   try{
     var res=await fetch('/api/account/me');
-    if(res.status===401){clearDemoSession();showLoginView();return;}
+    if(res.status===401){
+      clearDemoSession();
+      showLoginView();
+      setOffline(false);
+      setSse('disconnected',liveApi?'Perlu login':'Disconnected');
+      if(liveApi)setLoginMessage('Perlu login ke backend tunnel. Masukkan Username dan Password.');
+      return;
+    }
     if(!res.ok){
-      if(isStaticDemoHost()||res.status===404||res.status===405){
+      if(!liveApi&&(isStaticDemoHost()||res.status===404||res.status===405)){
         var saved=readDemoSession();
         if(saved){restoreDemoDashboard(saved);return;}
       }
-      showLoginView();return;
+      showLoginView();
+      if(liveApi){
+        setOffline(true); setSse('disconnected','Backend tunnel error');
+        setLoginMessage('Backend tunnel tidak terjangkau (HTTP '+res.status+'). Periksa URL tunnel/API Base.');
+      }
+      return;
     }
     var data=await res.json();
     if(data.success&&data.user)applyUserUi(data.user);
@@ -357,11 +381,15 @@ async function bootstrap(){
     onHash();
     connectSSE();
   }catch(err){
-    var savedSession=readDemoSession();
-    if(savedSession){restoreDemoDashboard(savedSession);return;}
+    if(!liveApi){
+      var savedSession=readDemoSession();
+      if(savedSession){restoreDemoDashboard(savedSession);return;}
+    }
     console.error('[App] bootstrap',err);
-    setOffline(true); setSse('disconnected','Offline');
+    setOffline(true);
+    setSse('disconnected',liveApi?'Backend tunnel offline':'Offline');
     showLoginView();
+    if(liveApi)setLoginMessage('Backend tunnel tidak terjangkau. Periksa URL tunnel/API Base.');
   }
 }
 
@@ -500,10 +528,11 @@ document.addEventListener('DOMContentLoaded',function(){
     var username=uEl?uEl.value.trim():'', pw=pwEl?pwEl.value:'';
     var remember=!!(q('login-remember')&&q('login-remember').checked);
     if(fb)fb.textContent='';
+    var liveApi=hasLiveApiBase();
     if(btn){btn.disabled=true;btn.textContent='Logging in…';}
     try{
-      if(isStaticDemoHost()||((window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1')&&
-        window.location.port!==''&&window.location.port!== '3000')){
+      if(!liveApi&&(isStaticDemoHost()||((window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1')&&
+        window.location.port!==''&&window.location.port!== '3000'))){
         if(!completeDemoLogin(username,pw,remember)&&fb){
           fb.textContent='Username atau password salah.';
         }
@@ -513,6 +542,7 @@ document.addEventListener('DOMContentLoaded',function(){
         body:JSON.stringify({username:username,email:username,password:pw})});
       var d=await r.json().catch(function(){return {};});
       if(r.ok&&d.success){
+        if(window.EITSS_API&&window.EITSS_API.setToken&&d.token)window.EITSS_API.setToken(d.token);
         if(remember){
           localStorage.setItem('eitss_login_username',username);
         }else{
@@ -523,13 +553,17 @@ document.addEventListener('DOMContentLoaded',function(){
         if(window.location.pathname==='/login'||window.location.hash==='#login'){
           try{history.replaceState(null,'','./#devices');}catch(e){}
         }
-      }else if((r.status===404||r.status===405||r.status===501||r.status===503)&&completeDemoLogin(username,pw,remember)){
+      }else if(!liveApi&&(r.status===404||r.status===405||r.status===501||r.status===503)&&completeDemoLogin(username,pw,remember)){
         /* Demo fallback when the static host has no login endpoint */
       }else{
-        if(fb)fb.textContent=d.message||'Username atau password salah.';
+        if(fb)fb.textContent=(liveApi&&r.status!==401)
+          ?'Backend tunnel tidak terjangkau (HTTP '+r.status+'). Periksa URL tunnel/API Base.'
+          :(d.message||'Username atau password salah.');
       }
     }catch(err){
-      if(!completeDemoLogin(username,pw,remember)&&fb){
+      if(liveApi){
+        if(fb)fb.textContent='Backend tunnel tidak terjangkau. Periksa URL tunnel/API Base.';
+      }else if(!completeDemoLogin(username,pw,remember)&&fb){
         fb.textContent='Server tidak dapat dijangkau.';
       }
     }finally{

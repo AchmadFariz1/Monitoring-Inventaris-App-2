@@ -198,7 +198,7 @@
     if (!node) return false;
     if (String(node.group_name || '').trim().toUpperCase() !== 'LAB-404') return false;
     var hostname = String(node.hostname || '').trim().toLowerCase();
-    return /^404-(0[1-9]|1[0-9]|20)$/.test(hostname) || hostname === 'lab-04-ms-7d45' || hostname === 'laptop-b79d8jea';
+    return /^404-(0[1-9]|1[0-9]|20)$/.test(hostname) || hostname === 'lab-04-ms-7d45';
   }
 
   function simPctText(value) {
@@ -279,15 +279,16 @@
     var online = state === 'connected';
     var connecting = state === 'connecting';
     var stateLabel = connectionStateLabel(state);
-    var mode = deviceViewMode[node.id] || 'telemetry';
+    var isSimNode = isSimulatedLabNode(node);
+    var defaultMode = (!isSimNode && node.source !== 'demo' && !(window.EitssApp && window.EitssApp.isDemoMode && window.EitssApp.isDemoMode())) ? 'screen' : 'telemetry';
+    var mode = deviceViewMode[node.id] || defaultMode;
     var frame = mediaFrames[node.id] || null;
     var hasFrame = !!(frame && isSafeFrameUrl(frame.dataUrl));
-    var isSimNode = isSimulatedLabNode(node);
     var meshOnline = isMeshCentralOnline();
     var hasUsableFrame = hasFrame && (!isSimNode || isFreshFrame(frame));
     var showingMedia = online && mode !== 'telemetry' && hasUsableFrame;
     var showingSimPreview = online && mode !== 'telemetry' && !hasUsableFrame &&
-      (isSimNode || node.source === 'demo' || (!meshOnline && mode === 'screen'));
+      (isSimNode || node.source === 'demo');
     var waitingForMedia = online && mode !== 'telemetry' && !hasUsableFrame && !showingSimPreview;
 
     card.dataset.nodeId = String(node.id);
@@ -1058,6 +1059,9 @@
         window._allNodes = allNodes;
         try { localStorage.setItem('eitss_nodes', JSON.stringify(allNodes)); } catch (e) {}
         renderDevices();
+        allNodes.forEach(function (n) {
+          if (!isSimulatedLabNode(n) && n.source !== 'demo') pollScreenFrame(n.id);
+        });
       }).catch(function (e) {
         if (e && e.name === 'AbortError') return;
         if (applyDemoNodesIfActive()) return;
