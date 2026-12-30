@@ -27,4 +27,4 @@ description: >-
 3. Tunggu hingga muncul log:
    - `[Backend] EITSS server listening on http://localhost:3000`
    - `[Agent] [HEARTBEAT 200 OK] ...`
-4. Buka `http://localhost:3000` di browser (login default: `admin@eitss.local` / `Admin@123`). Gunakan `Ctrl+Shift+R` jika baru mengubah file di `dashboard/`.
+4. Buka `http://localhost:3000` di browser (login admin gunakan `ADMIN_PASSWORD` dari `backend/.env`). Gunakan `Ctrl+Shift+R` jika baru mengubah file di `dashboard/`.

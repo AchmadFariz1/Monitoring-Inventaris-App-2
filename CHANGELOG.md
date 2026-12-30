@@ -63,3 +63,19 @@ Berikut adalah ringkasan perubahan yang telah diterapkan pada kode backend, fron
   - `backend/services/meshcentralService.js` untuk mengambil data perangkat via `meshctrl listdevices --json`, sinkronisasi ke tabel `nodes` + broadcast SSE `node_update`, serta membangun URL sesi / menjalankan aksi remote (`terminal`, `desktop`, `files`, `runcommand`, `power_wake`).
   - Endpoint `GET /api/devices/mesh-sync` dan `POST /api/devices/:id/remote-action` (dilindungi `authSession` dan pengecekan RBAC grup) pada `backend/routes/devices.js`.
   - Tombol `MeshSync` di toolbar `My Devices` serta tombol `Remote Terminal`, `Remote Desktop`, dan `MeshFiles` di modal detail perangkat.
+
+---
+
+## 6. Perbaikan GitHub Pages, Server Port 3001, Kredensial Admin & UI Refinement (OpenCode)
+- **Commit terkait:** `d77de2d` (`fix: use relative asset paths for GitHub Pages`), `97d5818`, `b0d184d`, `4a74b49`
+- **Path Aset Relatif untuk GitHub Pages:**
+  - `dashboard/index.html`: seluruh `href="/css/..."`, `src="/js/..."`, dan registrasi `sw.js` diubah menjadi relatif (`./css/...`, `./js/...`, `./sw.js`).
+  - `dashboard/sw.js`: cache fallback diubah dari `/` menjadi `./` (`eitss-v13`). Endpoint API `/api/...` tidak diubah.
+- **Kredensial Admin & Server Port `3001`:**
+  - Kredensial admin diperbarui melalui `ADMIN_PASSWORD` di `backend/.env` (nilai tidak disimpan di repo); variabel lain termasuk konfigurasi MeshCentral tidak diubah.
+  - Hash bcrypt akun `admin@eitss.local` di `backend/data/database.sqlite` diperbarui langsung tanpa menghapus data tabel lain (`nodes: 27`, `events: 675`).
+  - Server dijalankan lokal di `http://localhost:3001` dengan `PORT=3001 node backend/server.js`.
+- **UI Refinement (`dashboard/index.html`, `dashboard/css/main.css`, `dashboard/css/devices.css`):**
+  - Navbar menggunakan gradient biru-ke-hijau EITSS dengan subtitle `Engineering IT Solution Service` dan indikator `Live` yang lebih minimalis.
+  - View switcher dipindahkan ke kanan toolbar; `+ Connect Agent`, `MeshSync`, dan status MeshCentral dipindahkan ke baris ringkas `device-extra-bar`.
+  - Grid `Medium` 4 kolom (responsif 3/2/1), kartu perangkat lebih bersih dengan preview hitam dan tombol `Log` hanya tampil saat hover/focus, plus dukungan `dark-mode`.

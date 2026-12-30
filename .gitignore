@@ -1,3 +1,6 @@
+.env
+.opencode/
+.codex/
 .kilo/
 .kilocode/
 .kiro/
@@ -7,5 +10,8 @@ backend/.env
 agent/.env
 *.err
 *.log
-backend/data/database.sqlite
+backend/data/
 agent/cache.json
+*.zip
+kode-skripsi.zip
+daftar-file.txt

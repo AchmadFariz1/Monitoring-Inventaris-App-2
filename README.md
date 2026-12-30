@@ -1,4 +1,4 @@
-﻿# EITSS Smart Inventory Monitoring
+# EITSS Smart Inventory Monitoring
 ## Monitoring Inventaris Cerdas - Android, Linux, Windows, macOS
 
 Aplikasi monitoring inventaris jaringan real-time bergaya MeshCentral/EITSS.
@@ -31,9 +31,9 @@ Perintah ini menjalankan **backend** dan **agent lokal** secara bersamaan.
 
 **Buka Dashboard:** http://localhost:3000
 
-**Login default:**
+**Login admin:**
 - Email: `admin@eitss.local`
-- Password: `Admin@123`
+- Password: lihat nilai `ADMIN_PASSWORD` di `backend/.env`
 
 ---
 
@@ -69,13 +69,11 @@ monitoring-inventaris-app2/
 Jika ingin menjalankan agent secara terpisah di perangkat lain:
 
 ```bash
-# Edit agent/config.json terlebih dahulu:
-# {
-#   "backendUrl": "http://IP_SERVER:3000",
-#   "apiKey": "API_KEY_DARI_MY_ACCOUNT",
-#   "interval": 30,
-#   "groupName": "LAB-404"
-# }
+# Salin agent/.env.example menjadi agent/.env, lalu isi:
+# BACKEND_URL=http://IP_SERVER:3000
+# API_KEY=API_KEY_DARI_MY_ACCOUNT
+# HEARTBEAT_INTERVAL=30
+# GROUP_NAME=LAB-404
 
 node agent/agent.js
 ```
@@ -156,7 +154,7 @@ node agent.js
 2. Buka **My Account** (ikon kiri tengah)
 3. Klik **Create login token**
 4. Salin API Key yang muncul (hanya tampil sekali!)
-5. Masukkan ke `agent/config.json` atau env variable `API_KEY`
+5. Masukkan ke `agent/.env` sebagai `API_KEY` (jangan commit file tersebut)
 
 ---
 
@@ -178,9 +176,9 @@ node agent.js
 | Variable | Default | Keterangan |
 |---|---|---|
 | `PORT` | `3000` | Port backend server |
-| `SESSION_SECRET` | `eitss-super-secret-key-2026` | Secret untuk session cookie |
-| `ADMIN_PASSWORD` | `Admin@123` | Password akun admin default |
-| `API_KEY` | *(dari config.json)* | API Key untuk agent |
+| `SESSION_SECRET` | *wajib diisi di `backend/.env`* | Secret untuk session cookie |
+| `ADMIN_PASSWORD` | *wajib diisi di `backend/.env`* | Password akun admin |
+| `API_KEY` | *wajib diisi di `backend/.env` dan `agent/.env`* | API Key untuk agent |
 | `BACKEND_URL` | `http://localhost:3000` | URL backend untuk agent |
 
 ---
@@ -190,7 +188,7 @@ node agent.js
 | Field | Value |
 |---|---|
 | Email | `admin@eitss.local` |
-| Password | `Admin@123` |
+| Password | lihat `ADMIN_PASSWORD` di `backend/.env` |
 | Username | `Asisten1` |
 
 Data seeder akan otomatis membuat 26 node simulasi (LAB-404, Android-Devices, Server-Lab) beserta 25 log event saat pertama kali dijalankan.

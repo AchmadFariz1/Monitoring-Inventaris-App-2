@@ -31,7 +31,7 @@
 
 - Both `backend/server.js` (reads `backend/.env`) and `agent/agent.js` (reads `agent/.env`, then `agent/config.json`) use a custom zero-dependency `loadEnvFile()` that **does not overwrite** variables already set in `process.env`.
 - `ensureConfiguredApiKey()` in `backend/server.js` auto-registers `process.env.API_KEY` into `api_keys` on startup.
-- Default seeded admin: `admin@eitss.local` / `Admin@123` (overridable via `ADMIN_PASSWORD`).
+- Admin seeded account: `admin@eitss.local`; its password comes from `ADMIN_PASSWORD` in `backend/.env` (no hardcoded default).
 
 ## Dashboard & UI Conventions
 
