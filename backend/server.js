@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 const fs = require('fs');
 const path = require('path');
@@ -41,6 +41,7 @@ const accountRoutes = require('./routes/account');
 const { router: streamRoutes, broadcast } = require('./routes/stream');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 function getLanIpv4() {
   const results = [];
@@ -60,21 +61,45 @@ const OFFLINE_THRESHOLD_SECONDS = 90;
 // Wire SSE broadcast into anomaly service
 setStreamBroadcast(broadcast);
 
-// CORS headers
+// CORS whitelist (supports GitHub Pages + localhost + LAN)
+const DEFAULT_CORS_ORIGINS = [
+  'https://achmadfariz1.github.io',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://10.167.141.252:3000',
+];
+const envCorsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((x) => x.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const allowedOrigins = new Set([...DEFAULT_CORS_ORIGINS, ...envCorsOrigins]);
+
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  const origin = (req.headers.origin || '').replace(/\/+$/, '');
+  if (origin && allowedOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,x-api-key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,x-api-key');
+  if (req.headers['access-control-request-private-network'] === 'true') {
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
 
 app.use(express.json({ limit: '5mb' }));
 
+const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) {
+  throw new Error('SESSION_SECRET wajib diatur di backend/.env.');
+}
+
 app.use(
   session({
-    secret: process.env.SESSION_SECRET || 'eitss-super-secret-key-2026',
+    secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
     cookie: {

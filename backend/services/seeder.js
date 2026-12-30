@@ -1,7 +1,25 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const idx = trimmed.indexOf('=');
+    if (idx === -1) continue;
+    const key = trimmed.slice(0, idx).trim();
+    const val = trimmed.slice(idx + 1).trim().replace(/^["']|["']$/g, '');
+    if (!(key in process.env)) process.env[key] = val;
+  }
+}
+
+loadEnvFile(path.join(__dirname, '..', '.env'));
 
 // ---------------------------------------------------------------------------
 // Helper: generate a realistic MAC address
@@ -145,7 +163,10 @@ async function runSeeder(dbModule) {
   // -------------------------------------------------------------------------
   // 1. Admin user
   // -------------------------------------------------------------------------
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@123';
+  const adminPassword = process.env.ADMIN_PASSWORD;
+if (!adminPassword) {
+  throw new Error('ADMIN_PASSWORD wajib diatur di backend/.env sebelum seeding.');
+}
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 
   run(
@@ -159,7 +180,10 @@ async function runSeeder(dbModule) {
   // -------------------------------------------------------------------------
   // 2. API key for admin
   // -------------------------------------------------------------------------
-  const apiKeyValue = process.env.API_KEY || 'eae343f4-7ee3-4c57-8d11-f9bf9ff2ad43';
+  const apiKeyValue = process.env.API_KEY;
+if (!apiKeyValue) {
+  throw new Error('API_KEY wajib diatur di backend/.env sebelum seeding.');
+}
   run(
     `INSERT OR IGNORE INTO api_keys (key_value, label, user_id, is_active)
      VALUES (?, ?, ?, 1)`,

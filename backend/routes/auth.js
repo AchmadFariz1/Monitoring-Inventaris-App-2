@@ -4,6 +4,7 @@ const path = require('path');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
+const authSession = require('../middleware/authSession');
 
 const router = express.Router();
 
@@ -53,7 +54,8 @@ router.post('/api/auth/login', async (req, res) => {
   }
 
   req.session.userId = user.id;
-  res.json({ success: true, username: user.username });
+  const token = authSession.signToken(user.id);
+  res.json({ success: true, username: user.username, token });
 });
 
 /**
